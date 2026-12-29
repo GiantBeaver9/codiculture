@@ -10,3 +10,7 @@ appsettings.Local.json
 *.user
 *.suo
 .DS_Store
+*.pfx
+*.pem
+*.key
+ssl/

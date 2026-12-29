@@ -62,6 +62,20 @@ static string ResolveOrigin(HttpRequest req)
     return $"{scheme}://{host}";
 }
 
+// Serve Let's Encrypt HTTP-01 challenge tokens (extensionless files under wwwroot/.well-known/acme-challenge/)
+app.MapGet("/.well-known/acme-challenge/{token}", (string token, IWebHostEnvironment env) =>
+{
+    if (string.IsNullOrWhiteSpace(token) || token.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || token.Contains(".."))
+    {
+        return Results.NotFound();
+    }
+
+    var challengePath = Path.Combine(env.WebRootPath, ".well-known", "acme-challenge", token);
+    return File.Exists(challengePath)
+        ? Results.Text(File.ReadAllText(challengePath).Trim(), "text/plain; charset=utf-8")
+        : Results.NotFound();
+});
+
 // Clean page routes for Certification & Editorial Blog
 app.MapGet("/certified", (IWebHostEnvironment env) =>
 {
