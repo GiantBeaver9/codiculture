@@ -2,16 +2,45 @@
 
 > **Good Code Is a Culture Problem.**
 
-A satirical static website for **codiculture.dev** mocking industry cargo-culting, enterprise over-engineering, and corporate-agile dogma—while mercilessly roasting anyone who dares write fast, clean Rust, SIMD, modern C++, or dependency-free code.
+An **ASP.NET Core 8.0** full-stack satirical site for **codiculture.dev** (ready for **SmarterASP.NET** IIS hosting) that mocks Rust, SIMD, modern C++, C, and dependency-free simplicity—and uses the **Hugging Face Inference API** to roast any code you paste and forcibly rewrite it into enterprise-grade **TypeScript** or **Python**.
 
 ## Features
 
-- **The "Good Code" Hall of Shame**: Filterable anti-pattern dossiers targeting Rust's borrow checker, AVX2/SIMD vectorization, zero-overhead C++, profiling, and single-binary deployments.
-- **The Enterprise Code Reformer™**: Interactive slider that transforms dangerously clean Rust, C++ SIMD, C arena allocators, and 1-line functions into bloated 14-layer enterprise architectures—complete with live LoC, p99 latency, AWS spend, and Culture Score metrics.
-- **Obnoxious PR Review Generator**: Generates copy-pasteable `Changes Requested` reviews across three reviewer personas (Passive-Aggressive Staff Architect, Agile Coach, and Dogmatic "Clean Code" Fundamentalist).
-- **Enterprise Dogma & FAQ**: Accessible native `<details>`/`<summary>` accordion with Expand/Collapse All.
-- **ISO-BS-9001 Certification Modal**: Native `<dialog>` pledge form that generates a shareable Enterprise Compliance Certificate.
+- **Live AI Enterprise Code Reformer (`POST /api/enterprise`)**: Paste any fast/clean code (Rust, C++ AVX2/SIMD, C, Go, etc.), pick **TypeScript** or **Python** (the only two approved languages) + an Enterprise Bloat Tier, and get:
+  - A scathing corporate roast mocking your language choice
+  - A bloated TypeScript or Python enterprise rewrite (Factories, DI, Pydantic/DTOs, Telemetry)
+  - Before/After metrics & blocking Staff Engineer PR nitpicks
+  - Built-in rate limiting (`15 req/min` per IP) and automatic Offline Enterprise Simulation fallback if `HF_TOKEN` is unset
+- **The "Good Code" Hall of Shame**: Filterable anti-pattern dossiers targeting Rust, SIMD, C++, profiling, and single binaries.
+- **Obnoxious PR Review Generator**: Copy-pasteable `Changes Requested` reviews across 3 personas.
+- **Enterprise Dogma FAQ & ISO-BS-9001 Certification Modal**.
 
-## Deployment
+## Local Development
 
-Zero build step, zero runtime dependencies (ironically). Serve the root directory with any static host (GitHub Pages, Cloudflare Pages, Netlify, Vercel, etc.). A `CNAME` file for `codiculture.dev` is included.
+```bash
+export HF_TOKEN="hf_your_token_here"
+# Optional: override model (default: Qwen/Qwen2.5-Coder-32B-Instruct)
+# export HF_MODEL="meta-llama/Llama-3.3-70B-Instruct"
+
+dotnet run
+```
+
+## Deploying to SmarterASP.NET
+
+1. Publish a release build:
+   ```bash
+   dotnet publish -c Release -o ./publish
+   ```
+2. Upload the contents of `./publish` to your SmarterASP.NET site root (via FTP, Web Deploy, or Git deploy).
+3. Configure your Hugging Face token on SmarterASP.NET using **either**:
+   - **Recommended**: Add an `appsettings.Production.json` on the server (gitignored) with:
+     ```json
+     {
+       "HuggingFace": {
+         "ApiToken": "hf_your_token_here",
+         "Model": "Qwen/Qwen2.5-Coder-32B-Instruct"
+       }
+     }
+     ```
+   - **Or** uncomment `<environmentVariable name="HF_TOKEN" value="hf_your_token_here" />` in `web.config` on the server (do not commit secrets to Git).
+4. Ensure your SmarterASP.NET Application Pool is set to **No Managed Code** (.NET Core 8.0 Hosting Bundle).
