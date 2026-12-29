@@ -209,8 +209,8 @@ public sealed class EnterpriseReformerService
         var payload = new
         {
             model,
-            temperature = 0.8,
-            max_tokens = 2000,
+            temperature = 0.5,
+            max_tokens = 3000,
             messages = new object[]
             {
                 new { role = "system", content = systemPrompt },
@@ -373,30 +373,125 @@ Evaluate this snippet in deadpan earnest Staff-Architect voice, generate 4-5 cod
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var cleaned = raw.Trim();
 
-        if (cleaned.StartsWith("```", StringComparison.Ordinal))
+        // Strip reasoning <think>...</think> blocks if emitted by an HF provider
+        var thinkClose = cleaned.LastIndexOf("</think>", StringComparison.OrdinalIgnoreCase);
+        if (thinkClose >= 0)
         {
-            var firstNewline = cleaned.IndexOf('\n');
-            if (firstNewline >= 0) cleaned = cleaned[(firstNewline + 1)..];
-            var lastFence = cleaned.LastIndexOf("```", StringComparison.Ordinal);
-            if (lastFence >= 0) cleaned = cleaned[..lastFence];
-            cleaned = cleaned.Trim();
+            cleaned = cleaned[(thinkClose + "</think>".Length)..].Trim();
         }
 
-        var start = cleaned.IndexOf('{');
+        // Prefer content inside ```json ... ``` or ``` ... ``` fences if present
+        var fenceMatch = Regex.Match(cleaned, @"```(?:json)?\s*([\s\S]*?)```", RegexOptions.IgnoreCase);
+        if (fenceMatch.Success && fenceMatch.Groups[1].Value.Contains('{'))
+        {
+            cleaned = fenceMatch.Groups[1].Value.Trim();
+        }
+
         var end = cleaned.LastIndexOf('}');
-        if (start >= 0 && end > start)
+        if (end <= 0) return null;
+
+        // Build candidate slices: first the '{' nearest to "detectedLanguage", then outermost '{'
+        var candidates = new List<string>();
+        var keyIdx = cleaned.IndexOf("\"detectedLanguage\"", StringComparison.OrdinalIgnoreCase);
+        if (keyIdx > 0)
         {
-            cleaned = cleaned[start..(end + 1)];
+            var braceBeforeKey = cleaned.LastIndexOf('{', keyIdx);
+            if (braceBeforeKey >= 0 && end > braceBeforeKey)
+            {
+                candidates.Add(cleaned[braceBeforeKey..(end + 1)]);
+            }
         }
 
+        var firstBrace = cleaned.IndexOf('{');
+        if (firstBrace >= 0 && end > firstBrace)
+        {
+            var outer = cleaned[firstBrace..(end + 1)];
+            if (!candidates.Contains(outer, StringComparer.Ordinal))
+            {
+                candidates.Add(outer);
+            }
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var parsed = TryDeserializeResponse(candidate)
+                ?? TryDeserializeResponse(EscapeRawNewlinesInsideJsonStrings(candidate));
+            if (parsed is not null && !string.IsNullOrWhiteSpace(parsed.EnterprisedCode))
+            {
+                return parsed;
+            }
+        }
+
+        return null;
+    }
+
+    private static EnterpriseResponse? TryDeserializeResponse(string json)
+    {
         try
         {
-            return JsonSerializer.Deserialize<EnterpriseResponse>(cleaned, JsonOpts);
+            return JsonSerializer.Deserialize<EnterpriseResponse>(json, JsonOpts);
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Repairs literal unescaped newlines/tabs that LLMs occasionally emit inside multi-line code JSON string values.
+    /// </summary>
+    private static string EscapeRawNewlinesInsideJsonStrings(string input)
+    {
+        var sb = new StringBuilder(input.Length + 64);
+        var inString = false;
+        var escaped = false;
+
+        foreach (var ch in input)
+        {
+            if (inString)
+            {
+                if (escaped)
+                {
+                    sb.Append(ch);
+                    escaped = false;
+                    continue;
+                }
+                if (ch == '\\')
+                {
+                    sb.Append(ch);
+                    escaped = true;
+                    continue;
+                }
+                if (ch == '"')
+                {
+                    sb.Append(ch);
+                    inString = false;
+                    continue;
+                }
+                if (ch == '\r')
+                {
+                    continue;
+                }
+                if (ch == '\n')
+                {
+                    sb.Append("\\n");
+                    continue;
+                }
+                if (ch == '\t')
+                {
+                    sb.Append("\\t");
+                    continue;
+                }
+            }
+            else if (ch == '"')
+            {
+                inString = true;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     private sealed record SnippetAnalysis(
