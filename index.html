@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>codiculture.dev — The Global Authority on Enterprise Software Best Practices™</title>
+  <meta name="description" content="Good code is a culture problem. codiculture.dev is the industry's premier authority on enterprise abstraction, agile ceremony, and rejecting Rust, SIMD, and performant C++ in code review.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="masthead-bar">
+      <div class="container masthead-inner">
+        <span class="masthead-meta">VOL. XIV · ISSUE 409 · EST. AGILE</span>
+        <span class="masthead-meta">ISO-BS-9001 CERTIFIED THOUGHT LEADERSHIP</span>
+        <span class="masthead-meta">ZERO-COST ABSTRACTIONS: BANNED</span>
+      </div>
+    </div>
+
+    <div class="container header-main">
+      <a href="#top" class="brand" id="top" aria-label="codiculture.dev home">
+        <span class="brand-name">codiculture<span class="brand-tld">.dev</span></span>
+        <span class="brand-tagline">Enterprise Best Practices™</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <ul>
+          <li><a href="#hall-of-shame">Hall of Shame</a></li>
+          <li><a href="#reformer">Code Reformer</a></li>
+          <li><a href="#pr-generator">PR Rejector</a></li>
+          <li><a href="#dogma">Dogma &amp; FAQ</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary" id="open-cert-btn">
+          Get Certified
+        </button>
+      </div>
+    </div>
+
+    <div class="ticker" aria-label="Industry Compliance Alerts">
+      <div class="ticker-track">
+        <span>ALERT: Developer caught using AVX-512 intrinsics placed on Performance Improvement Plan</span>
+        <span aria-hidden="true">◆</span>
+        <span>POLICY: Functions over 4 lines must be decomposed into 3 microservices and a Kafka topic</span>
+        <span aria-hidden="true">◆</span>
+        <span>REMINDER: Zero-cost abstractions threaten our Q4 AWS spend targets</span>
+        <span aria-hidden="true">◆</span>
+        <span>NOTICE: Writing C++ without an AbstractSingletonProxyFactoryBean is a Sev-1 HR incident</span>
+        <span aria-hidden="true">◆</span>
+        <span>ADVISORY: Borrow checker compliance indicates a lack of psychological safety</span>
+        <span aria-hidden="true">◆</span>
+        <span>ALERT: Developer caught using AVX-512 intrinsics placed on Performance Improvement Plan</span>
+        <span aria-hidden="true">◆</span>
+        <span>POLICY: Functions over 4 lines must be decomposed into 3 microservices and a Kafka topic</span>
+        <span aria-hidden="true">◆</span>
+        <span>REMINDER: Zero-cost abstractions threaten our Q4 AWS spend targets</span>
+        <span aria-hidden="true">◆</span>
+        <span>NOTICE: Writing C++ without an AbstractSingletonProxyFactoryBean is a Sev-1 HR incident</span>
+        <span aria-hidden="true">◆</span>
+        <span>ADVISORY: Borrow checker compliance indicates a lack of psychological safety</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- HERO -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="container hero-grid">
+        <div class="hero-editorial">
+          <p class="kicker">OFFICIAL INDUSTRY MANIFESTO · MANDATORY READING</p>
+          <h1 id="hero-heading">Good Code Is a Culture Problem.</h1>
+          <p class="hero-lead">
+            Sure, your cache-aligned SIMD loop in Rust runs in 400 nanoseconds on a single core with zero dependencies.
+            <strong>Congratulations—you just ruined the sprint.</strong> Nobody on the 14-person Scrum team can read it,
+            it has zero Dependency Injection containers, and it makes our Kubernetes cluster look unnecessary.
+          </p>
+          <p class="hero-sub">
+            At <strong>codiculture.dev</strong>, we champion real <em>Industry Best Practices™</em>:
+            maximum indirection, ceremonial architecture, and brave, unapologetic bloat that keeps everyone employable.
+          </p>
+          <div class="hero-cta-row">
+            <a href="#reformer" class="btn btn-primary btn-lg">Reform Your Code</a>
+            <a href="#hall-of-shame" class="btn btn-secondary btn-lg">Inspect the Hall of Shame</a>
+          </div>
+        </div>
+
+        <aside class="hero-ledger" aria-labelledby="ledger-heading">
+          <div class="ledger-header">
+            <h2 id="ledger-heading">Q4 Industry Health Index</h2>
+            <span class="stamp stamp-green">COMPLIANT</span>
+          </div>
+          <dl class="ledger-list">
+            <div class="ledger-row">
+              <dt>Mean Abstraction Depth</dt>
+              <dd>14.2 layers <span class="delta positive">Target ≥ 12</span></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Approved <code>node_modules</code></dt>
+              <dd>1.84 GB <span class="delta positive">Healthy</span></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Borrow Checker Incidents</dt>
+              <dd>0 <span class="delta alert">Zero Tolerance</span></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>YAML-to-Logic Ratio</dt>
+              <dd>9.4 : 1 <span class="delta positive">+22% QoQ</span></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Story Points per <code>if</code></dt>
+              <dd>3.5 SP <span class="delta positive">Aligned</span></dd>
+            </div>
+          </dl>
+          <p class="ledger-footnote">
+            Source: Committee for Sustainable Headcount &amp; Cloud Vendor Retention.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- HALL OF SHAME -->
+    <section id="hall-of-shame" class="section section-ruled" aria-labelledby="shame-heading">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="kicker">SECTION I · ANTI-PATTERN DOSSIERS</p>
+            <h2 id="shame-heading">The "Good Code" Hall of Shame</h2>
+          </div>
+          <p class="section-intro">
+            Every day, rogue engineers sneak fast, memory-safe, dependency-free code into production.
+            Learn to spot these career-limiting behaviors and shut them down in code review.
+          </p>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter anti-pattern dossiers by category">
+          <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">All Offenses (6)</button>
+          <button type="button" class="filter-btn" data-filter="rust" aria-pressed="false">Rust Evangelists</button>
+          <button type="button" class="filter-btn" data-filter="simd" aria-pressed="false">SIMD &amp; Perf Nerds</button>
+          <button type="button" class="filter-btn" data-filter="cpp" aria-pressed="false">Competent C++</button>
+          <button type="button" class="filter-btn" data-filter="simple" aria-pressed="false">Minimalists</button>
+        </div>
+
+        <div class="dossier-grid" id="dossier-grid">
+          <article class="dossier-card" data-category="rust">
+            <div class="dossier-top">
+              <span class="case-id">CASE #01 · RUST</span>
+              <span class="stamp stamp-red">CULTURE MISMATCH</span>
+            </div>
+            <h3>Using the Borrow Checker Instead of Trusting Your Team</h3>
+            <p class="offense-quote">
+              “The compiler guarantees zero data races and memory safety at compile time.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> Asking a compiler to verify ownership screams <em>low psychological safety</em>.
+              Real senior engineers embrace <code>Cannot read properties of undefined</code> in production at 3:14 AM—it builds
+              cross-functional bonding during incident postmortems. Plus, how will the SRE team justify its PagerDuty budget if nothing crashes?
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Dynamically typed microservice with 47 runtime schema validators.</span>
+            </div>
+          </article>
+
+          <article class="dossier-card" data-category="simd">
+            <div class="dossier-top">
+              <span class="case-id">CASE #02 · SIMD / AVX-512</span>
+              <span class="stamp stamp-red">PIP RECOMMENDED</span>
+            </div>
+            <h3>Cache-Aligned Data-Oriented Design &amp; Vector Intrinsics</h3>
+            <p class="offense-quote">
+              “Packing hot fields into 64-byte cache lines with <code>_mm256_fmadd_ps</code> gave us a 28× speedup.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> Premature optimization is the root of all evil—and we classify <em>any</em> optimization
+              before Series E as premature. Your SIMD loop violates Single Responsibility by computing 8 floats at once.
+              Each float deserves its own immutable DTO, repository interface, and asynchronous message queue.
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Array of JSON objects hydrated through an ORM and cached in Redis.</span>
+            </div>
+          </article>
+
+          <article class="dossier-card" data-category="cpp">
+            <div class="dossier-top">
+              <span class="case-id">CASE #03 · MODERN C++</span>
+              <span class="stamp stamp-red">PR REJECTED</span>
+            </div>
+            <h3>RAII, <code>constexpr</code>, and Zero-Overhead Abstractions</h3>
+            <p class="offense-quote">
+              “Deterministic destructors and zero heap allocations on the hot path keep p99 under 80 microseconds.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> A “zero-cost abstraction” is an oxymoron. If an abstraction has no measurable
+              CPU or memory overhead, how will leadership know we're doing enterprise architecture?
+              We prefer non-deterministic 400ms garbage collection pauses—they give users a mindful moment to appreciate our brand.
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Heap-allocate a new <code>FactoryStrategyContext</code> per request and pray.</span>
+            </div>
+          </article>
+
+          <article class="dossier-card" data-category="simple">
+            <div class="dossier-top">
+              <span class="case-id">CASE #04 · SIMPLICITY</span>
+              <span class="stamp stamp-red">NOT ENTERPRISE</span>
+            </div>
+            <h3>Writing a Direct 20-Line Function With Zero Dependencies</h3>
+            <p class="offense-quote">
+              “I didn't need a framework for this—it's just a 20-line pure function with 3 unit tests.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> Textbook Not-Invented-Here syndrome! Never write 20 lines of clear code when you can
+              import an unmaintained package with 412 transitive dependencies. Worse, your function has no interfaces,
+              no IoC container, and no way to mock the <code>+</code> operator during unit testing.
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Split across 7 files, 4 interfaces, and a <code>@Injectable()</code> provider.</span>
+            </div>
+          </article>
+
+          <article class="dossier-card" data-category="simd">
+            <div class="dossier-top">
+              <span class="case-id">CASE #05 · BENCHMARKING</span>
+              <span class="stamp stamp-red">ANTI-PATTERN</span>
+            </div>
+            <h3>Running Flamegraphs &amp; Profiling Before Proposing an RFC</h3>
+            <p class="offense-quote">
+              “<code>perf stat</code> showed 91% of CPU time is spent serializing the same JSON 6 times.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> Profiling is passive-aggressive. True data-driven engineering measures
+              <em>Jira velocity, DORA metrics, and story point burndown</em>—not hardware performance counters.
+              If an endpoint takes 4 seconds, add an animated skeleton shimmer and autoscale to 80 pods.
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Spin up an Architecture Review Board to debate migrating to a new framework.</span>
+            </div>
+          </article>
+
+          <article class="dossier-card" data-category="rust cpp">
+            <div class="dossier-top">
+              <span class="case-id">CASE #06 · DEPLOYMENT</span>
+              <span class="stamp stamp-red">HR ESCALATED</span>
+            </div>
+            <h3>Shipping a Single 4MB Static Binary on One $5 VPS</h3>
+            <p class="offense-quote">
+              “It handles 120,000 req/sec in 14MB of RAM with zero downtime deploys.”
+            </p>
+            <p class="rebuttal">
+              <strong>Why it's toxic:</strong> Frankly, this is hostile to our Platform Engineering org.
+              Where is the multi-region Terraform state? Where is the Istio service mesh? Where are the 14 Helm charts?
+              If your service doesn't need 32GB of RAM to boot, nobody can put it on their promotion packet.
+            </p>
+            <div class="verdict">
+              <span class="verdict-label">Approved Alternative:</span>
+              <span>Containerize a 1.9GB image across 3 availability zones with an API Gateway.</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE ENTERPRISE CODE REFORMER -->
+    <section id="reformer" class="section section-ruled" aria-labelledby="reformer-heading">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="kicker">SECTION II · AUTOMATED REMEDIATION</p>
+            <h2 id="reformer-heading">The Enterprise Code Reformer™</h2>
+          </div>
+          <p class="section-intro">
+            Select a dangerously clean, performant snippet below and drag the <strong>Enterprise Maturity Level</strong>
+            until it passes Staff Engineer review.
+          </p>
+        </div>
+
+        <div class="reformer-shell">
+          <div class="reformer-controls">
+            <div class="control-group">
+              <span class="control-label" id="snippet-label">1. Select Toxic "Good Code" Input</span>
+              <div class="snippet-tabs" role="group" aria-labelledby="snippet-label">
+                <button type="button" class="tab-btn is-active" data-snippet="rust" aria-pressed="true">Rust Slice Sum</button>
+                <button type="button" class="tab-btn" data-snippet="simd" aria-pressed="false">C++ SIMD Dot Product</button>
+                <button type="button" class="tab-btn" data-snippet="c" aria-pressed="false">C Arena Allocator</button>
+                <button type="button" class="tab-btn" data-snippet="add" aria-pressed="false">Add Two Numbers</button>
+              </div>
+            </div>
+
+            <div class="control-group slider-group">
+              <div class="slider-header">
+                <label for="maturity-slider" class="control-label">2. Enterprise Maturity Level</label>
+                <span class="maturity-badge" id="maturity-label">Level 1: Suspiciously Clean</span>
+              </div>
+              <input type="range" id="maturity-slider" min="1" max="4" step="1" value="1" class="maturity-range">
+              <div class="slider-ticks" aria-hidden="true">
+                <span>1 · Raw</span>
+                <span>2 · SOLID</span>
+                <span>3 · Staff</span>
+                <span>4 · Principal</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="reformer-metrics" aria-live="polite">
+            <div class="metric-cell">
+              <span class="metric-label">Lines of Code</span>
+              <strong class="metric-value" id="m-loc">4</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">p99 Latency</span>
+              <strong class="metric-value" id="m-latency">0.0003 ms</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Monthly AWS Spend</span>
+              <strong class="metric-value" id="m-aws">$0.01</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Culture Score</span>
+              <strong class="metric-value" id="m-score">8% (PIP RISK)</strong>
+            </div>
+          </div>
+
+          <figure class="code-figure">
+            <figcaption class="code-caption" id="reformer-code-caption">
+              <span id="code-filename">sum.rs</span>
+              <span id="code-verdict" class="stamp stamp-red">REJECTED IN PR</span>
+            </figcaption>
+            <pre class="code-block" role="region" aria-labelledby="reformer-code-caption" tabindex="0"><code id="reformer-code"></code></pre>
+          </figure>
+
+          <p class="reformer-commentary" id="reformer-commentary"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE TOXIC PR REVIEW GENERATOR -->
+    <section id="pr-generator" class="section section-ruled" aria-labelledby="pr-heading">
+      <div class="container pr-layout">
+        <div class="pr-controls-col">
+          <p class="kicker">SECTION III · CODE REVIEW AS A WEAPON</p>
+          <h2 id="pr-heading">Obnoxious PR Review Generator</h2>
+          <p class="section-intro">
+            Did a teammate submit fast, concise, well-engineered code? Don't let it merge.
+            Generate a devastatingly polite, culture-aligned <strong>Request Changes</strong> review in seconds.
+          </p>
+
+          <form id="pr-form" class="pr-form">
+            <div class="field">
+              <label for="offense-select">Select the teammate's offense</label>
+              <select id="offense-select" name="offense">
+                <option value="rust">Rewrote a slow Python service in Rust (cut RAM by 96%)</option>
+                <option value="simd">Used SIMD / vectorization on a hot inner loop</option>
+                <option value="cpp">Wrote clean, zero-allocation modern C++23</option>
+                <option value="delete">Deleted 3,400 lines of unused Factory/Strategy boilerplate</option>
+                <option value="sql">Wrote a single readable SQL query instead of 14 ORM calls</option>
+                <option value="custom">Custom offense (describe below)</option>
+              </select>
+            </div>
+
+            <div class="field" id="custom-offense-wrap" hidden>
+              <label for="custom-offense">Describe what good code they wrote</label>
+              <input type="text" id="custom-offense" placeholder="e.g. Fixed a memory leak without opening a 12-page RFC">
+            </div>
+
+            <div class="field">
+              <label for="tone-select">Reviewer Persona</label>
+              <select id="tone-select" name="tone">
+                <option value="staff">Passive-Aggressive Staff Architect</option>
+                <option value="agile">Certified Scrum Master / Agile Coach</option>
+                <option value="clean">Dogmatic "Clean Code" Fundamentalist</option>
+              </select>
+            </div>
+
+            <div class="pr-btn-row">
+              <button type="submit" class="btn btn-primary">Generate Rejection</button>
+              <button type="button" class="btn btn-secondary" id="copy-pr-btn">Copy to Clipboard</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="pr-preview-col">
+          <div class="pr-card" aria-live="polite">
+            <div class="pr-card-header">
+              <div class="pr-reviewer">
+                <span class="pr-avatar" aria-hidden="true">SC</span>
+                <div>
+                  <strong id="pr-author">@chad-principal-arch</strong>
+                  <span class="pr-meta">reviewed just now · <span class="pr-status-pill">Changes Requested</span></span>
+                </div>
+              </div>
+              <span class="stamp stamp-red">BLOCKED</span>
+            </div>
+            <div class="pr-body" id="pr-output"></div>
+            <div class="pr-footer">
+              <span id="copy-status" class="copy-status" aria-live="polite"></span>
+              <span class="pr-footer-note">0 approvals · 1 blocking review · 14 unresolved nits</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOGMA & FAQ ACCORDION -->
+    <section id="dogma" class="section section-ruled" aria-labelledby="dogma-heading">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="kicker">SECTION IV · CANONICAL GUIDANCE</p>
+            <h2 id="dogma-heading">Enterprise Dogma &amp; Frequently Asked Objections</h2>
+          </div>
+          <button type="button" class="btn btn-secondary" id="toggle-all-faq" aria-expanded="false">
+            <span class="expand-label">Expand all</span>
+            <span class="collapse-label">Collapse all</span>
+          </button>
+        </div>
+
+        <section class="accordion" id="faq-accordion" aria-labelledby="dogma-heading">
+          <details>
+            <summary>My C++ binary runs in 2ms on a single core. Isn't that good?</summary>
+            <div class="details-body">
+              <p>
+                No. Single-core performance is a vanity metric from the 1990s. Modern engineering is about
+                <em>horizontal scalability</em>—which means your service should be slow enough on one node that
+                you are forced to run 60 replicas behind a load balancer, a service mesh, and an observability vendor
+                charging $18,000/month.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Should I use Rust for our next backend service?</summary>
+            <div class="details-body">
+              <p>
+                Absolutely not. Rust compiles into small, fast binaries with no garbage collector and virtually zero runtime
+                exceptions. If you ship Rust, your team will run out of memory-leak incidents to put in their quarterly
+                impact docs. Stick to a language where updating a minor dependency breaks production twice a quarter.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>What is the ideal number of abstraction layers between a button click and a database?</summary>
+            <div class="details-body">
+              <p>
+                At least <strong>nine</strong>: Component → Hook → Store → Action Creator → Thunk → BFF GraphQL Resolver →
+                gRPC Gateway → Controller → Service → Repository → ORM → Connection Pool Proxy. If a junior engineer can
+                Cmd+Click from a UI button to a SQL query in fewer than 11 hops, your architecture is dangerously coupled.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>An engineer wrote SIMD intrinsics that saved $40,000/year in cloud costs. Should we promote them?</summary>
+            <div class="details-body">
+              <p>
+                You should schedule an urgent 1:1 to discuss <em>alignment</em>. First, did they write a 19-page RFC and
+                socialize it across 4 guilds before touching the hot path? Second, cutting AWS spend reduces our
+                enterprise discount tier. Reward the engineer who added a GraphQL caching layer instead.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Why is codiculture.dev itself written in fast, zero-dependency HTML, CSS, and JS?</summary>
+            <div class="details-body">
+              <p>
+                <strong>Do not look at View Source.</strong> We are currently in Phase 0 of a 36-month multi-team
+                migration to a federated micro-frontend monorepo powered by 14 build tools, a headless CMS, and an
+                AI-driven edge orchestration mesh. Please open a Jira ticket for further inquiries.
+              </p>
+            </div>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <!-- CERTIFICATION CTA -->
+    <section class="section cta-banner" aria-labelledby="cta-heading">
+      <div class="container cta-inner">
+        <div>
+          <p class="kicker">ISO-BS-9001 ACCREDITATION</p>
+          <h2 id="cta-heading">Prove You Have Never Written a Fast Loop in Your Life.</h2>
+          <p>
+            Take the 10-second Codiculture Pledge and receive an official, LinkedIn-ready Enterprise Best Practices™ Certificate.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary btn-lg" id="open-cert-btn-footer">
+          Claim Official Certificate
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong class="brand-name">codiculture<span class="brand-tld">.dev</span></strong>
+        <p class="footer-copy">
+          A satirical monument to industry cargo-culting. No actual borrow checkers were harmed, though several VPs of Engineering felt deeply validated.
+        </p>
+      </div>
+      <div class="footer-meta">
+        <span>0 Story Points Remaining</span>
+        <span>·</span>
+        <span>100% Synergistic</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- NATIVE MODAL DIALOG FOR CERTIFICATION -->
+  <dialog id="cert-dialog" class="cert-dialog" closedby="any" aria-labelledby="cert-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <div>
+          <p class="kicker">OFFICIAL ACCREDITATION</p>
+          <h1 id="cert-dialog-title">Codiculture Compliance Pledge</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" value="close" class="dialog-close" aria-label="Close dialog">&times;</button>
+        </form>
+      </div>
+
+      <form id="cert-form" class="cert-form">
+        <div class="field">
+          <label for="cert-name">Your Name (for the LinkedIn announcement)</label>
+          <input type="text" id="cert-name" required placeholder="e.g. Alex Vance, Principal Thought Leader" autofocus>
+        </div>
+
+        <fieldset class="pledge-fieldset">
+          <legend>Mandatory Best Practice Pledges</legend>
+          <label class="checkbox-row">
+            <input type="checkbox" checked required>
+            <span>I will reject any Rust or C++ PR as “too clever and unmaintainable.”</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" checked required>
+            <span>I will never optimize a hot loop when I can add 12 Kubernetes replicas instead.</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" checked required>
+            <span>I will wrap every primitive boolean in at least one Factory and two Interfaces.</span>
+          </label>
+        </fieldset>
+
+        <div class="dialog-actions">
+          <button type="submit" class="btn btn-primary">Issue Certificate</button>
+          <button type="button" class="btn btn-secondary" id="cert-cancel-btn">Cancel</button>
+        </div>
+      </form>
+
+      <div id="cert-result" class="cert-result" hidden>
+        <div class="certificate-box">
+          <p class="cert-seal">CODICULTURE.DEV · ISO-BS-9001</p>
+          <h2 class="cert-title">Certificate of Enterprise Compliance</h2>
+          <p class="cert-subtitle">This officially certifies that</p>
+          <p class="cert-recipient" id="cert-recipient-name"></p>
+          <p class="cert-body">
+            has formally renounced SIMD, manual memory management, zero-cost abstractions, and functions without
+            Dependency Injection, and is hereby authorized to leave 47 nitpick comments on any PR under 30 lines.
+          </p>
+          <div class="cert-footer-row">
+            <span id="cert-serial">SERIAL: CC-2026-8841</span>
+            <span class="stamp stamp-green">CERTIFIED SYNERGISTIC</span>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-primary" id="copy-cert-btn">Copy LinkedIn Brag</button>
+          <button type="button" class="btn btn-secondary" id="reset-cert-btn">Issue Another</button>
+        </div>
+        <p id="cert-copy-status" class="copy-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
