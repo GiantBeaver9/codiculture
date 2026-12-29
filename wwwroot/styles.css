@@ -67,6 +67,18 @@ body {
   top: 1rem;
 }
 
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
 .container {
   width: min(100% - 2rem, var(--container));
   margin-inline: auto;
@@ -268,6 +280,7 @@ code {
 
 .stamp-red { color: var(--red); background: var(--red-soft); }
 .stamp-green { color: var(--green); background: var(--green-soft); }
+.stamp-neutral { color: var(--ink-muted); background: var(--surface-alt); }
 
 /* ---------- Typography & Sections ---------- */
 
@@ -448,12 +461,56 @@ h1, h2, h3 {
 
 .pane-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 0.4rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
 }
 
 .pane-header .control-label { margin-bottom: 0; }
+
+.pane-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+}
+
+.live-pill::before {
+  content: "";
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.live-pill[data-state="analyzing"] {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+.live-pill[data-state="ready"] {
+  color: var(--green);
+  border-color: var(--green);
+  background: var(--green-soft);
+}
 
 .char-count {
   font-family: var(--font-mono);
@@ -585,11 +642,26 @@ h1, h2, h3 {
 
 .code-block code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
 
+.reformer-result[aria-busy="true"] .code-figure,
+.reformer-result[aria-busy="true"] .nitpicks-panel {
+  opacity: 0.65;
+  transition: opacity 0.15s ease;
+}
+
 .nitpicks-panel {
   margin-top: 1.25rem;
   padding: 1.15rem 1.25rem;
   background: var(--bg);
-  border: 1px solid var(--rule);
+  border: 1.5px solid var(--rule);
+}
+
+.nitpicks-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
 }
 
 .nitpicks-heading {
@@ -598,17 +670,58 @@ h1, h2, h3 {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--red);
-  margin: 0 0 0.7rem;
+  margin: 0;
 }
 
 .nitpicks-list {
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.6rem;
   font-size: 0.92rem;
   color: var(--ink);
+}
+
+.nitpick-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--red);
+}
+
+.nitpick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.nitpick-severity {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--red);
+}
+
+.nitpick-severity[data-severity="NIT"],
+.nitpick-severity[data-severity="PROCESS"] {
+  color: var(--ink);
+}
+
+.nitpick-target {
+  color: var(--ink-muted);
+}
+
+.nitpick-comment {
+  margin: 0;
+  line-height: 1.5;
 }
 
 /* ---------- Hall of Shame ---------- */

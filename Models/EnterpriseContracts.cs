@@ -38,6 +38,18 @@ public sealed class EnterpriseMetrics
     public string CultureScore { get; set; } = "100% (CERTIFIED)";
 }
 
+public sealed class EnterpriseNitpick
+{
+    [JsonPropertyName("severity")]
+    public string Severity { get; set; } = "BLOCKING";
+
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = string.Empty;
+
+    [JsonPropertyName("comment")]
+    public string Comment { get; set; } = string.Empty;
+}
+
 public sealed class EnterpriseResponse
 {
     [JsonPropertyName("poweredBy")]
@@ -66,6 +78,9 @@ public sealed class EnterpriseResponse
 
     [JsonPropertyName("metrics")]
     public EnterpriseMetrics Metrics { get; set; } = new();
+
+    [JsonPropertyName("nitpicks")]
+    public List<EnterpriseNitpick> Nitpicks { get; set; } = new();
 
     [JsonPropertyName("prComments")]
     public List<string> PrComments { get; set; } = new();

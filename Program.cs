@@ -1,9 +1,11 @@
 using System.Threading.RateLimiting;
 using Codiculture.Models;
 using Codiculture.Services;
-using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Support gitignored local overrides (e.g. HuggingFace:ApiToken) with live reload
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 builder.Services.AddHttpClient("HuggingFace", client =>
 {
@@ -15,11 +17,25 @@ builder.Services.AddSingleton<EnterpriseReformerService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("enterprise-api", opt =>
+    options.OnRejected = async (context, token) =>
     {
-        opt.PermitLimit = 15;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            error = "Rate limit reached (60 live reviews/min). Even Staff Architects need a coffee break—pause a moment and paste again."
+        }, cancellationToken: token);
+    };
+
+    options.AddPolicy("enterprise-api", httpContext =>
+    {
+        var clientKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(clientKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
     });
 });
 

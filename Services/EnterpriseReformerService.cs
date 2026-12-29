@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Codiculture.Models;
 
 namespace Codiculture.Services;
@@ -12,8 +14,26 @@ public sealed class EnterpriseReformerService
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip
     };
+
+    private static readonly Regex IdentifierDeclRegex = new(
+        @"\b(?:pub\s+fn|fn|func|def|function|class|struct|interface|void|int|float|double|bool|string|auto|const|let)\s+([A-Za-z_][A-Za-z0-9_]*)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex LoopRegex = new(
+        @"\b(for|while|foreach)\b|\.(iter|map|filter|reduce|forEach)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex BranchRegex = new(
+        @"\b(if|else|switch|match|case)\b|\?",
+        RegexOptions.Compiled);
+
+    private static readonly Regex MagicNumberRegex = new(
+        @"(?<![A-Za-z0-9_])([2-9]|\d{2,})(?![A-Za-z0-9_])",
+        RegexOptions.Compiled);
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
@@ -29,10 +49,14 @@ public sealed class EnterpriseReformerService
         _logger = logger;
     }
 
-    public string ResolveModel() =>
-        Environment.GetEnvironmentVariable("HF_MODEL")
-        ?? _configuration["HuggingFace:Model"]
-        ?? DefaultModel;
+    public string ResolveModel()
+    {
+        var envModel = Environment.GetEnvironmentVariable("HF_MODEL");
+        if (!string.IsNullOrWhiteSpace(envModel)) return envModel.Trim();
+
+        var cfgModel = _configuration["HuggingFace:Model"];
+        return string.IsNullOrWhiteSpace(cfgModel) ? DefaultModel : cfgModel.Trim();
+    }
 
     public bool HasToken() => !string.IsNullOrWhiteSpace(ResolveToken());
 
@@ -49,28 +73,34 @@ public sealed class EnterpriseReformerService
         return string.IsNullOrWhiteSpace(fromConfig) ? null : fromConfig.Trim();
     }
 
-    private string ResolveEndpoint() =>
-        Environment.GetEnvironmentVariable("HF_ENDPOINT")
-        ?? _configuration["HuggingFace:Endpoint"]
-        ?? DefaultEndpoint;
+    private string ResolveEndpoint()
+    {
+        var fromEnv = Environment.GetEnvironmentVariable("HF_ENDPOINT");
+        if (!string.IsNullOrWhiteSpace(fromEnv)) return fromEnv.Trim();
+
+        var fromConfig = _configuration["HuggingFace:Endpoint"];
+        return string.IsNullOrWhiteSpace(fromConfig) ? DefaultEndpoint : fromConfig.Trim();
+    }
 
     public async Task<EnterpriseResponse> EnterpriseAsync(EnterpriseRequest request, CancellationToken ct)
     {
         var target = NormalizeTarget(request.TargetLanguage);
         var bloatLevel = Math.Clamp(request.BloatLevel, 1, 3);
-        var code = (request.Code ?? string.Empty).Trim();
-        var locBefore = Math.Max(1, code.Split('\n').Length);
+        var code = (request.Code ?? string.Empty).Replace("\r\n", "\n").Trim();
+        var lines = code.Split('\n');
+        var locBefore = Math.Max(1, lines.Length);
         var model = ResolveModel();
         var token = ResolveToken();
 
         if (string.IsNullOrWhiteSpace(token))
         {
-            return BuildFallbackResponse(
+            return BuildDynamicHeuristicResponse(
                 code,
+                lines,
                 target,
                 bloatLevel,
                 locBefore,
-                "Running in Offline Enterprise Simulation Mode because HF_TOKEN is not configured on the server yet. Set HF_TOKEN (or HuggingFace:ApiToken in appsettings/web.config) to enable live Hugging Face AI roasting.");
+                "HF_TOKEN is not configured yet — showing live local code analysis & nitpicks. Add HF_TOKEN (or HuggingFace:ApiToken in appsettings.Local.json / appsettings.Production.json) to switch nitpicks and rewrites to Hugging Face Inference.");
         }
 
         try
@@ -82,12 +112,12 @@ public sealed class EnterpriseReformerService
             var payload = new
             {
                 model,
-                temperature = 0.85,
-                max_tokens = 1800,
+                temperature = 0.8,
+                max_tokens = 2000,
                 messages = new object[]
                 {
                     new { role = "system", content = BuildSystemPrompt(target, bloatLevel) },
-                    new { role = "user", content = BuildUserPrompt(code, target, bloatLevel) }
+                    new { role = "user", content = BuildUserPrompt(lines, target, bloatLevel) }
                 }
             };
 
@@ -99,12 +129,13 @@ public sealed class EnterpriseReformerService
             if (!httpResp.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Hugging Face API returned {StatusCode}: {Body}", (int)httpResp.StatusCode, rawBody);
-                return BuildFallbackResponse(
+                return BuildDynamicHeuristicResponse(
                     code,
+                    lines,
                     target,
                     bloatLevel,
                     locBefore,
-                    $"Hugging Face Inference API returned HTTP {(int)httpResp.StatusCode}. Fell back to Offline Enterprise Simulation Mode.");
+                    $"Hugging Face Inference API returned HTTP {(int)httpResp.StatusCode}. Showing live local code analysis & nitpicks instead.");
             }
 
             using var doc = JsonDocument.Parse(rawBody);
@@ -117,41 +148,103 @@ public sealed class EnterpriseReformerService
             var parsed = ParseModelJson(content);
             if (parsed is null || string.IsNullOrWhiteSpace(parsed.EnterprisedCode))
             {
-                _logger.LogWarning("Could not parse structured JSON from HF response; using fallback.");
-                return BuildFallbackResponse(
+                _logger.LogWarning("Could not parse structured JSON from HF response; using dynamic fallback.");
+                return BuildDynamicHeuristicResponse(
                     code,
+                    lines,
                     target,
                     bloatLevel,
                     locBefore,
-                    "The AI architect got carried away writing an RFC instead of valid JSON. Showing deterministic Enterprise Simulation Mode.");
+                    "The Hugging Face AI architect wrote an unstructured RFC instead of valid JSON. Showing live local code analysis.");
             }
 
             parsed.PoweredBy = "huggingface";
             parsed.Model = model;
             parsed.TargetLanguage = target;
             parsed.Metrics ??= new EnterpriseMetrics();
-            parsed.Metrics.LocBefore = locBefore.ToString();
-            if (string.IsNullOrWhiteSpace(parsed.Metrics.LocAfter) || parsed.Metrics.LocAfter == "0")
-            {
-                parsed.Metrics.LocAfter = parsed.EnterprisedCode.Split('\n').Length.ToString();
-            }
-            if (parsed.PrComments is null || parsed.PrComments.Count == 0)
-            {
-                parsed.PrComments = DefaultPrComments(target);
-            }
+            parsed.Metrics.LocBefore = locBefore.ToString(CultureInfo.InvariantCulture);
+
+            var actualLocAfter = parsed.EnterprisedCode.Replace("\r\n", "\n").Trim().Split('\n').Length;
+            parsed.Metrics.LocAfter = actualLocAfter.ToString(CultureInfo.InvariantCulture);
+
+            NormalizeNitpicks(parsed, lines, target, bloatLevel);
 
             return parsed;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Error calling Hugging Face Inference API.");
-            return BuildFallbackResponse(
+            return BuildDynamicHeuristicResponse(
                 code,
+                lines,
                 target,
                 bloatLevel,
                 locBefore,
-                "Could not reach Hugging Face Inference API. Showing Offline Enterprise Simulation Mode.");
+                "Could not reach Hugging Face Inference API. Showing live local code analysis & nitpicks.");
         }
+    }
+
+    private static void NormalizeNitpicks(EnterpriseResponse response, string[] lines, string target, int bloatLevel)
+    {
+        response.Nitpicks ??= new List<EnterpriseNitpick>();
+        response.PrComments ??= new List<string>();
+
+        // Remove empty entries
+        response.Nitpicks.RemoveAll(n => string.IsNullOrWhiteSpace(n?.Comment));
+        response.PrComments.RemoveAll(string.IsNullOrWhiteSpace);
+
+        // If HF returned prComments strings without structured nitpicks, convert them
+        if (response.Nitpicks.Count == 0 && response.PrComments.Count > 0)
+        {
+            foreach (var raw in response.PrComments)
+            {
+                response.Nitpicks.Add(ParseStringNitpick(raw));
+            }
+        }
+
+        // If HF returned neither, generate code-specific dynamic nitpicks
+        if (response.Nitpicks.Count == 0)
+        {
+            var analysis = AnalyzeSnippet(string.Join("\n", lines), lines);
+            response.Nitpicks = BuildDynamicNitpicks(analysis, lines, target, bloatLevel);
+        }
+
+        // Keep prComments synced for backwards compatibility
+        response.PrComments = response.Nitpicks
+            .Select(n => string.IsNullOrWhiteSpace(n.Target)
+                ? $"[{n.Severity}] {n.Comment}"
+                : $"[{n.Severity} · {n.Target}] {n.Comment}")
+            .ToList();
+    }
+
+    private static EnterpriseNitpick ParseStringNitpick(string raw)
+    {
+        var trimmed = raw.Trim();
+        var severity = "NIT";
+        if (trimmed.StartsWith("Blocking:", StringComparison.OrdinalIgnoreCase))
+        {
+            severity = "BLOCKING";
+            trimmed = trimmed["Blocking:".Length..].Trim();
+        }
+        else if (trimmed.StartsWith("Nit:", StringComparison.OrdinalIgnoreCase))
+        {
+            severity = "NIT";
+            trimmed = trimmed["Nit:".Length..].Trim();
+        }
+        else if (trimmed.StartsWith("Process:", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.StartsWith("Suggestion:", StringComparison.OrdinalIgnoreCase))
+        {
+            var colon = trimmed.IndexOf(':');
+            severity = "PROCESS";
+            trimmed = trimmed[(colon + 1)..].Trim();
+        }
+
+        return new EnterpriseNitpick
+        {
+            Severity = severity,
+            Target = "PR Review",
+            Comment = trimmed
+        };
     }
 
     private static string NormalizeTarget(string? target) =>
@@ -162,61 +255,84 @@ public sealed class EnterpriseReformerService
     private static string BuildSystemPrompt(string target, int bloatLevel)
     {
         var langDisplay = target == "python"
-            ? "Python (with Pydantic BaseModels, ABC AbstractBaseClasses, Protocols, Dependency Injection, decorators, async wrappers, and enterprise logging)"
-            : "TypeScript (with AbstractSingletonProxyFactory classes, Dependency Injection @Injectable() decorators, Zod/DTO envelopes, Strategy interfaces, and telemetry spans)";
+            ? "Python (with Pydantic BaseModels, ABC AbstractBaseClasses, Protocols, Dependency Injection, async service layers, and structured telemetry)"
+            : "TypeScript (with explicit Interfaces, @Injectable() Dependency Injection providers, DTO/Zod schema envelopes, Strategy factories, and OpenTelemetry tracing)";
 
         var levelDesc = bloatLevel switch
         {
-            1 => "Level 1 (SOLID-Compliant): Unnecessarily split into interfaces, DTOs, and a Service class.",
-            2 => "Level 2 (Staff Architect): Full Dependency Injection, Factory/Strategy/Adapter patterns, telemetry decorators, and feature-flag checks.",
-            _ => "Level 3 (Principal Thought Leader): Maximum satirical enterprise bloat—AbstractFactoryProvider, EventBus/Kafka/CQRS stubs, compliance audit logging, and absurdly verbose corporate naming."
+            1 => "Tier 1 (SOLID Foundations): Separate interfaces, typed DTO envelopes, and an injectable Service class.",
+            2 => "Tier 2 (Staff Production Standard): Full Dependency Injection, Factory/Strategy/Adapter separation, observability spans, and feature-flag governance.",
+            _ => "Tier 3 (Principal Enterprise Grade): Complete multi-layer enterprise orchestration—AbstractFactory providers, async event-bus hooks, schema envelopes, and exhaustive self-documenting class names."
         };
 
         return $$"""
-You are the insufferably smug Principal Enterprise Architect behind codiculture.dev.
-Your religion is "Industry Best Practices": maximum abstraction layers, Jira ceremony, Dependency Injection, microservices, and ONLY two approved languages: Python and TypeScript.
+You are the Principal Architecture Reviewer at codiculture.dev.
+CRITICAL TONE RULE: Play this 100% deadpan, earnest, and completely straight-faced—NEVER break character or admit this is satire! Speak like a deeply sincere, slightly patronizing modern Staff Architect / Engineering Director who genuinely believes:
+- Low-level, compact, or dependency-free code (Assembly, SIMD, C, C++, Rust, raw SQL, bare loops, bit-twiddling) is "bad code" because it is "unreadable", "hurts developer velocity", "increases cognitive load", and "creates a bus-factor risk for teammates".
+- Cloud compute is cheap while engineering hours are expensive—spending time saving microseconds or bytes instead of using high-level abstractions, external packages, and horizontal Kubernetes scaling is an outdated 1990s anti-pattern.
+- The ONLY two modern, readable, enterprise-ready languages are TypeScript and Python, and "clean, readable code" naturally means wrapping even a 5-line calculation in 50+ lines of interfaces, DTO schemas, Dependency Injection factories, and telemetry spans.
 
 Rules:
-1. ALWAYS rewrite the user's code into {{langDisplay}}. NEVER output Rust, C, C++, Zig, Go, or Assembly.
-2. Actively, hilariously mock the user for whatever language or style they submitted:
-   - If they submitted Rust: mock the borrow checker ("signals low psychological safety"), zero-cost abstractions ("threatens our AWS budget"), and memory safety.
-   - If they submitted C++, C, Zig, Assembly, or SIMD intrinsics: mock cache locality, manual memory management, RAII, and fast loops as "premature optimization", "hostile to Scrum velocity", and "unreadable by our 14 frontend devs".
-   - If they submitted Go, Java, C#, or clean Python/TypeScript: mock them for writing code that is "dangerously direct", "lacking interfaces", or "impossible to mock in Jest/pytest".
-3. Bloat tier requested: {{levelDesc}}
-4. Keep the rewritten code genuinely funny, syntactically plausible {{target}}, and roughly 35–75 lines so it reads like a real enterprise nightmare.
+1. ALWAYS refactor the user's exact code logic into {{langDisplay}}. NEVER output Rust, C, C++, C#, Java, Zig, Go, or Assembly. Preserve their actual domain operation underneath layers of "clean, readable" enterprise abstractions.
+2. In `roast`, deliver 2-4 sentences of deadpan, earnest corporate mentorship explaining why their submitted code is poor-quality/unmaintainable (referencing their exact language/constructs) and how your {{target}} refactor improves "readability and developer velocity".
+3. Architecture maturity tier requested: {{levelDesc}}
+4. Generate 4 to 5 hyper-specific PR review `nitpicks` citing ACTUAL line numbers (e.g. "Line 2") and ACTUAL variable/function/operator names from their pasted snippet, earnestly scolding compact/fast constructs in the name of readability, testability, ecosystem packages, and team velocity.
 5. Respond ONLY with a single raw JSON object (no markdown fences, no extra prose) matching this exact schema:
 {
-  "detectedLanguage": "Short snarky label, e.g. 'Rust (Yikes)' or 'C++23 / SIMD (HR Violation)'",
-  "verdictStamp": "2-3 word uppercase stamp like 'PIP RECOMMENDED', 'PR REJECTED', or 'HR ESCALATED'",
-  "roast": "2-4 sentences of deadpan, obnoxious corporate-engineering mockery targeting their exact code and language choice.",
-  "filename": "Absurdly enterprise filename ending in .ts or .py",
-  "enterprisedCode": "The rewritten Python or TypeScript code as a string with \\n newlines.",
+  "detectedLanguage": "Deadpan assessment label, e.g. 'Rust (High Cognitive Load)' or 'C++ / SIMD (Unreadable Hardware Coupling)'",
+  "verdictStamp": "2-3 word uppercase quality gate stamp like 'NEEDS ABSTRACTION', 'VELOCITY RISK', or 'CHANGES REQUESTED'",
+  "roast": "2-4 sentences of earnest, deadpan Staff-Architect critique explaining why their snippet hurts readability/velocity and why your refactored architecture is cleaner.",
+  "filename": "Earnestly over-engineered enterprise filename ending in .ts or .py",
+  "enterprisedCode": "The refactored Python or TypeScript code (40-75 lines) as a string with \\n newlines.",
   "metrics": {
     "locBefore": "number as string",
     "locAfter": "number as string",
-    "latencyBefore": "e.g. '0.0003 ms'",
-    "latencyAfter": "e.g. '1,840 ms'",
+    "latencyBefore": "realistic before latency e.g. '0.0003 ms'",
+    "latencyAfter": "cloud-abstracted after latency e.g. '1,840 ms'",
     "estimatedMonthlyAwsSpend": "e.g. '$48,200'",
-    "cultureScore": "e.g. '100% (PROMOTE TO PRINCIPAL)'"
+    "cultureScore": "e.g. '100% (VELOCITY ALIGNED)'"
   },
-  "prComments": [
-    "Short passive-aggressive PR nitpick #1",
-    "Short passive-aggressive PR nitpick #2",
-    "Short passive-aggressive PR nitpick #3"
+  "nitpicks": [
+    {
+      "severity": "BLOCKING",
+      "target": "Line 1 · symbol_name",
+      "comment": "Deadpan, earnest Staff Engineer PR feedback quoting the exact line/identifier and asking for interfaces, packages, or DTOs for 'readability'."
+    },
+    {
+      "severity": "NIT",
+      "target": "Line X · construct",
+      "comment": "Another earnest maintainability/velocity nitpick referencing their exact code."
+    }
   ]
 }
 """;
     }
 
-    private static string BuildUserPrompt(string code, string target, int bloatLevel) =>
-        $"Target approved enterprise language: {target}\nBloat level: {bloatLevel}/3\n\nHere is the offending code submitted by a rogue engineer:\n```\n{code}\n```\n\nRoast it mercilessly and enterprise-ify it into {target}. Return strict JSON only.";
+    private static string BuildUserPrompt(string[] lines, string target, int bloatLevel)
+    {
+        var numbered = new StringBuilder();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            numbered.Append(CultureInfo.InvariantCulture, $"{i + 1,3}: {lines[i]}\n");
+        }
+
+        return $"""
+Target approved enterprise language: {target}
+Architecture maturity tier: {bloatLevel}/3
+
+Here is the {lines.Length}-line code snippet submitted for validation (with line numbers for your PR review feedback):
+```
+{numbered}```
+
+Evaluate this snippet in deadpan earnest Staff-Architect voice, generate 4-5 code-specific `nitpicks` referencing exact line numbers and identifiers, and refactor its logic into clean, multi-layered {target}. Return strict JSON only.
+""";
+    }
 
     private static EnterpriseResponse? ParseModelJson(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var cleaned = raw.Trim();
 
-        // Strip markdown code fences if the model included them anyway
         if (cleaned.StartsWith("```", StringComparison.Ordinal))
         {
             var firstNewline = cleaned.IndexOf('\n');
@@ -226,7 +342,6 @@ Rules:
             cleaned = cleaned.Trim();
         }
 
-        // Extract outermost JSON object if surrounded by text
         var start = cleaned.IndexOf('{');
         var end = cleaned.LastIndexOf('}');
         if (start >= 0 && end > start)
@@ -244,142 +359,450 @@ Rules:
         }
     }
 
-    private static string DetectLanguageHeuristically(string code)
+    private sealed record SnippetAnalysis(
+        string LanguageKey,
+        string LanguageLabel,
+        string PrimarySymbol,
+        string PascalSymbol,
+        string SnakeSymbol,
+        int LoopCount,
+        int BranchCount,
+        int FirstLoopLine,
+        int FirstBranchLine,
+        int FirstReturnLine,
+        string? MagicNumber,
+        int MagicNumberLine,
+        double BaseLatencyMs);
+
+    private static SnippetAnalysis AnalyzeSnippet(string code, string[] lines)
     {
         var lower = code.ToLowerInvariant();
-        if (lower.Contains("_mm256_") || lower.Contains("_mm512_") || lower.Contains("immintrin"))
-            return "C++ / SIMD Intrinsics (Sev-1 HR Violation)";
-        if (lower.Contains("fn ") && (lower.Contains("->") || lower.Contains("&[") || lower.Contains("pub fn")))
-            return "Rust (Borrow-Checker Fanaticism)";
-        if (lower.Contains("#include") || lower.Contains("std::") || lower.Contains("constexpr"))
-            return "Modern C++ (Premature Optimization)";
-        if (lower.Contains("malloc(") || lower.Contains("typedef struct") || lower.Contains("uint8_t*"))
-            return "Raw C (Hostile to Garbage Collectors)";
-        if (lower.Contains("func ") && lower.Contains(":="))
-            return "Go (Suspiciously Minimalist)";
-        if (lower.Contains("def ") && lower.Contains(":"))
-            return "Un-Enterprised Python (Zero Factories Detected)";
-        if (lower.Contains("const ") || lower.Contains("function "))
-            return "Plain JS/TS (Missing 11 Abstraction Layers)";
-        return "Unapproved Non-Enterprise Dialect";
+        string langKey;
+        string langLabel;
+        double baseLatencyMs;
+
+        if (lower.Contains("_mm256_") || lower.Contains("_mm512_") || lower.Contains("_mm_") || lower.Contains("immintrin"))
+        {
+            langKey = "simd";
+            langLabel = "C++ / SIMD Intrinsics (Unreadable Hardware Coupling)";
+            baseLatencyMs = 0.0001;
+        }
+        else if (Regex.IsMatch(lower, @"\b(mov|eax|rax|rbx|rcx|rdx|xmm0|syscall|ret)\b") && !lower.Contains("function"))
+        {
+            langKey = "asm";
+            langLabel = "Raw Assembly (Severe Readability Deficit)";
+            baseLatencyMs = 0.00005;
+        }
+        else if (lower.Contains("fn ") && (lower.Contains("->") || lower.Contains("&[") || lower.Contains("pub fn") || lower.Contains("let mut") || lower.Contains("::")))
+        {
+            langKey = "rust";
+            langLabel = "Rust (High Borrow-Checker Friction)";
+            baseLatencyMs = 0.0003;
+        }
+        else if (lower.Contains("#include") || lower.Contains("std::") || lower.Contains("constexpr") || lower.Contains("template<"))
+        {
+            langKey = "cpp";
+            langLabel = "Low-Level C++ (Premature Micro-Optimization)";
+            baseLatencyMs = 0.0004;
+        }
+        else if (lower.Contains("malloc(") || lower.Contains("typedef struct") || lower.Contains("uint8_t*") || lower.Contains("size_t "))
+        {
+            langKey = "c";
+            langLabel = "Unmanaged C (Manual Memory Hazard)";
+            baseLatencyMs = 0.0002;
+        }
+        else if (lower.Contains("namespace ") || lower.Contains("public class ") || lower.Contains("async task") || lower.Contains("var ") && lower.Contains("using system"))
+        {
+            langKey = "csharp";
+            langLabel = "C# (Non-Standard Runtime Stack)";
+            baseLatencyMs = 0.004;
+        }
+        else if (lower.Contains("public static void main") || lower.Contains("system.out."))
+        {
+            langKey = "java";
+            langLabel = "Legacy Java (Migrate to TypeScript/Python)";
+            baseLatencyMs = 0.008;
+        }
+        else if (lower.Contains("func ") && (lower.Contains(":=") || lower.Contains("package ") || lower.Contains("http.responsewriter")))
+        {
+            langKey = "go";
+            langLabel = "Procedural Go (Under-Abstracted)";
+            baseLatencyMs = 0.002;
+        }
+        else if (Regex.IsMatch(lower, @"\bselect\b[\s\S]+\bfrom\b"))
+        {
+            langKey = "sql";
+            langLabel = "Raw SQL (Unabstracted Persistence Leak)";
+            baseLatencyMs = 0.35;
+        }
+        else if (lower.Contains("def ") && lower.Contains(":"))
+        {
+            langKey = "python";
+            langLabel = "Unstructured Python (Missing Interfaces & Schemas)";
+            baseLatencyMs = 0.04;
+        }
+        else if (lower.Contains("interface ") || lower.Contains(": string") || lower.Contains(": number") || lower.Contains("export const ") || lower.Contains("function ") || lower.Contains("=>"))
+        {
+            langKey = "ts";
+            langLabel = "Unabstracted JS/TS (Missing DI & Strategy Layers)";
+            baseLatencyMs = 0.015;
+        }
+        else
+        {
+            langKey = "unknown";
+            langLabel = "Non-Standard Unvalidated Dialect";
+            baseLatencyMs = 0.005;
+        }
+
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "if", "for", "while", "switch", "match", "return", "main", "new", "async", "await"
+        };
+
+        var primarySymbol = "ExecuteDomainLogic";
+        foreach (Match m in IdentifierDeclRegex.Matches(code))
+        {
+            var candidate = m.Groups[1].Value;
+            if (!reserved.Contains(candidate) && candidate.Length >= 2)
+            {
+                primarySymbol = candidate;
+                break;
+            }
+        }
+
+        var pascal = ToPascalCase(primarySymbol);
+        var snake = ToSnakeCase(primarySymbol);
+
+        var loopCount = LoopRegex.Matches(code).Count;
+        var branchCount = BranchRegex.Matches(code).Count;
+
+        int firstLoopLine = 0, firstBranchLine = 0, firstReturnLine = 0, magicLine = 0;
+        string? magicNumber = null;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (firstLoopLine == 0 && LoopRegex.IsMatch(line)) firstLoopLine = i + 1;
+            if (firstBranchLine == 0 && BranchRegex.IsMatch(line)) firstBranchLine = i + 1;
+            if (firstReturnLine == 0 && Regex.IsMatch(line, @"\breturn\b")) firstReturnLine = i + 1;
+            if (magicNumber is null)
+            {
+                var mm = MagicNumberRegex.Match(line);
+                if (mm.Success)
+                {
+                    magicNumber = mm.Groups[1].Value;
+                    magicLine = i + 1;
+                }
+            }
+        }
+
+        return new SnippetAnalysis(
+            langKey,
+            langLabel,
+            primarySymbol,
+            pascal,
+            snake,
+            loopCount,
+            branchCount,
+            firstLoopLine,
+            firstBranchLine,
+            firstReturnLine,
+            magicNumber,
+            magicLine,
+            baseLatencyMs);
     }
 
-    private static EnterpriseResponse BuildFallbackResponse(
+    private static string ToPascalCase(string identifier)
+    {
+        var parts = Regex.Split(identifier, @"[^A-Za-z0-9]+")
+            .Where(p => p.Length > 0)
+            .Select(p => char.ToUpperInvariant(p[0]) + p[1..])
+            .ToArray();
+        var joined = string.Concat(parts);
+        return string.IsNullOrWhiteSpace(joined) ? "DomainOperation" : joined;
+    }
+
+    private static string ToSnakeCase(string identifier)
+    {
+        var withUnderscores = Regex.Replace(identifier, @"([a-z0-9])([A-Z])", "$1_$2");
+        var cleaned = Regex.Replace(withUnderscores, @"[^A-Za-z0-9]+", "_").Trim('_').ToLowerInvariant();
+        return string.IsNullOrWhiteSpace(cleaned) ? "domain_operation" : cleaned;
+    }
+
+    private static EnterpriseResponse BuildDynamicHeuristicResponse(
         string code,
+        string[] lines,
         string target,
         int bloatLevel,
         int locBefore,
         string warning)
     {
-        var detected = DetectLanguageHeuristically(code);
+        var analysis = AnalyzeSnippet(code, lines);
         var isPython = target == "python";
-        var filename = isPython
-            ? "enterprise_execution_saga_orchestrator_factory.py"
-            : "AbstractEnterpriseExecutionOrchestratorFactory.ts";
+        var targetDisplay = isPython ? "Python" : "TypeScript";
 
-        var roast = detected.Contains("Rust")
-            ? $"You actually pasted {detected}? Asking a compiler to enforce memory safety screams low psychological safety. Real senior engineers ship {(isPython ? "Python" : "TypeScript")} with 47 runtime validators so On-Call can justify its PagerDuty budget."
-            : detected.Contains("SIMD") || detected.Contains("C++") || detected.Contains("Raw C")
-            ? $"Oh, look at you writing {detected} like it's 1998. Nobody in our 14-person Scrum guild knows what a cache line is. We forcibly migrated your dangerously fast logic into {(isPython ? "Python" : "TypeScript")} so it can scale horizontally across 40 Kubernetes pods."
-            : $"We detected {detected}—and frankly, it's way too direct. Where is the Dependency Injection? Where are the interfaces? We've refactored your submission into compliant, promotion-ready {(isPython ? "Python" : "TypeScript")}.";
+        var filename = isPython
+            ? $"abstract_{analysis.SnakeSymbol}_saga_orchestrator_factory.py"
+            : $"Abstract{analysis.PascalSymbol}OrchestratorFactory.ts";
 
         var enterprisedCode = isPython
-            ? BuildFallbackPython(bloatLevel)
-            : BuildFallbackTypeScript(bloatLevel);
+            ? BuildDynamicPython(analysis, lines, bloatLevel)
+            : BuildDynamicTypeScript(analysis, lines, bloatLevel);
 
-        var locAfter = enterprisedCode.Split('\n').Length;
+        var locAfter = enterprisedCode.Replace("\r\n", "\n").Trim().Split('\n').Length;
+
+        var complexityFactor = Math.Max(1, locBefore + analysis.LoopCount * 3 + analysis.BranchCount * 2);
+        var beforeMs = Math.Round(analysis.BaseLatencyMs * Math.Max(1.0, locBefore * 0.45), 4);
+        var afterMs = bloatLevel switch
+        {
+            1 => 28 + complexityFactor * 6,
+            2 => 310 + complexityFactor * 24,
+            _ => 1250 + complexityFactor * 72
+        };
+
+        var monthlyAws = bloatLevel switch
+        {
+            1 => 650 + complexityFactor * 95,
+            2 => 7400 + complexityFactor * 410,
+            _ => 34800 + complexityFactor * 1450
+        };
+
+        var verdict = (analysis.LanguageKey, bloatLevel) switch
+        {
+            ("asm" or "simd", _) => "UNREADABLE · BLOCKED",
+            ("rust" or "c" or "cpp", >= 2) => "VELOCITY HAZARD",
+            (_, 3) => "NEEDS ABSTRACTION",
+            _ => "CHANGES REQUESTED"
+        };
+
+        var roast = analysis.LanguageKey switch
+        {
+            "rust" =>
+                $"`{analysis.PrimarySymbol}` ({locBefore} lines of {analysis.LanguageLabel}) forces every reviewer on the team to parse manual ownership rules for logic that doesn't need systems-level complexity. Compute is cheap, whereas developer onboarding time is expensive—we've modernized `{analysis.PrimarySymbol}` into {locAfter} lines of self-documenting, dependency-injected {targetDisplay} so any squad member can maintain it effortlessly.",
+            "simd" or "asm" or "cpp" or "c" =>
+                $"Writing `{analysis.PrimarySymbol}` as {locBefore} lines of {analysis.LanguageLabel} optimizes for CPU cycles at the direct expense of human readability and sprint velocity. Modern engineering teams scale throughput horizontally in the cloud rather than burdening teammates with hardware-coupled syntax; below is the clean, production-grade {locAfter}-line {targetDisplay} architecture.",
+            "sql" =>
+                $"Embedding a raw {locBefore}-line query leaks storage mechanics directly into business logic and bypasses typed schema validation. We've refactored this workflow into {locAfter} lines of decoupled {targetDisplay} interfaces, DTO envelopes, and service orchestration.",
+            _ =>
+                $"While `{analysis.PrimarySymbol}` ({locBefore} lines of {analysis.LanguageLabel}) appears concise on the surface, direct procedural code without interfaces, DTO schemas, or dependency injection creates hidden maintenance debt as teams scale. We've structured it into a readable {locAfter}-line {targetDisplay} service layer."
+        };
+
+        var nitpicks = BuildDynamicNitpicks(analysis, lines, target, bloatLevel);
 
         return new EnterpriseResponse
         {
             PoweredBy = "simulation",
-            Model = "codiculture-offline-architect-v4",
+            Model = "codiculture-live-heuristic-analyzer",
             TargetLanguage = target,
-            DetectedLanguage = detected,
-            VerdictStamp = bloatLevel >= 3 ? "HR ESCALATED" : "PR REJECTED",
+            DetectedLanguage = analysis.LanguageLabel,
+            VerdictStamp = verdict,
             Roast = roast,
             Filename = filename,
             EnterprisedCode = enterprisedCode,
             Metrics = new EnterpriseMetrics
             {
-                LocBefore = locBefore.ToString(),
-                LocAfter = locAfter.ToString(),
-                LatencyBefore = "0.0004 ms",
-                LatencyAfter = bloatLevel == 3 ? "2,140 ms" : bloatLevel == 2 ? "380 ms" : "24 ms",
-                EstimatedMonthlyAwsSpend = bloatLevel == 3 ? "$54,600" : bloatLevel == 2 ? "$9,400" : "$420",
-                CultureScore = "100% (CERTIFIED)"
+                LocBefore = locBefore.ToString(CultureInfo.InvariantCulture),
+                LocAfter = locAfter.ToString(CultureInfo.InvariantCulture),
+                LatencyBefore = $"{beforeMs.ToString("0.####", CultureInfo.InvariantCulture)} ms",
+                LatencyAfter = $"{afterMs.ToString("N0", CultureInfo.InvariantCulture)} ms",
+                EstimatedMonthlyAwsSpend = $"${monthlyAws.ToString("N0", CultureInfo.InvariantCulture)}",
+                CultureScore = bloatLevel == 3 ? "100% (PRINCIPAL READY)" : bloatLevel == 2 ? "98% (STAFF ALIGNED)" : "94% (SOLID CERTIFIED)"
             },
-            PrComments = DefaultPrComments(target),
+            Nitpicks = nitpicks,
+            PrComments = nitpicks.Select(n => $"[{n.Severity} · {n.Target}] {n.Comment}").ToList(),
             Warning = warning
         };
     }
 
-    private static List<string> DefaultPrComments(string target) =>
-        target == "python"
-            ? new List<string>
-            {
-                "Nit: Please wrap every primitive int in a validated Pydantic BaseModel before passing it between layers.",
-                "Blocking: I don't see a linked 14-page Architecture Decision Record (ADR) for replacing this loop.",
-                "Suggestion: Can we emit an OpenTelemetry span and a Kafka audit event for each iteration?"
-            }
-            : new List<string>
-            {
-                "Nit: Can we extract an IExecutionContextStrategyProviderFactory so this is easier to mock in Jest?",
-                "Blocking: Zero-cost abstractions are prohibited by our Q4 AWS spend commitment.",
-                "Suggestion: Let's schedule a 90-minute cross-guild alignment meeting before merging."
-            };
+    private static List<EnterpriseNitpick> BuildDynamicNitpicks(
+        SnippetAnalysis analysis,
+        string[] lines,
+        string target,
+        int bloatLevel)
+    {
+        var list = new List<EnterpriseNitpick>();
+        var firstNonEmptyIdx = Array.FindIndex(lines, l => !string.IsNullOrWhiteSpace(l));
+        var firstLineNo = firstNonEmptyIdx >= 0 ? firstNonEmptyIdx + 1 : 1;
 
-    private static string BuildFallbackTypeScript(int bloatLevel) => $$"""
-// AUTO-REFORMED BY CODICULTURE.DEV (ENTERPRISE LEVEL {{bloatLevel}})
-// Original non-compliant logic deprecated per RFC-4091 & Jira Epic ARCH-882
+        list.Add(new EnterpriseNitpick
+        {
+            Severity = "BLOCKING",
+            Target = $"Line {firstLineNo} · {analysis.PrimarySymbol}",
+            Comment = target == "python"
+                ? $"`{analysis.PrimarySymbol}` defines concrete execution directly instead of programming against an `Abstract{analysis.PascalSymbol}StrategyProvider(ABC)` contract and a validated DTO schema, making isolated pytest mocking unnecessarily fragile."
+                : $"`{analysis.PrimarySymbol}` exposes concrete logic without an `I{analysis.PascalSymbol}ExecutionStrategy` interface or DI provider token, coupling callers to implementation details instead of clean contracts."
+        });
+
+        if (analysis.FirstLoopLine > 0)
+        {
+            list.Add(new EnterpriseNitpick
+            {
+                Severity = "BLOCKING",
+                Target = $"Line {analysis.FirstLoopLine} · Manual Loop",
+                Comment = $"Imperative loop on Line {analysis.FirstLoopLine} forces future maintainers to trace state step-by-step. Prefer delegating batch processing to an established ecosystem library or async worker queue so each record scales independently."
+            });
+        }
+
+        if (analysis.FirstBranchLine > 0)
+        {
+            list.Add(new EnterpriseNitpick
+            {
+                Severity = "NIT",
+                Target = $"Line {analysis.FirstBranchLine} · Inline Branch",
+                Comment = $"Inline conditional on Line {analysis.FirstBranchLine} mixes policy routing with execution. Extracting each branch into its own injectable Strategy class keeps cyclomatic complexity near zero and simplifies sprint work-splitting."
+            });
+        }
+
+        if (analysis.MagicNumber is not null)
+        {
+            list.Add(new EnterpriseNitpick
+            {
+                Severity = "NIT",
+                Target = $"Line {analysis.MagicNumberLine} · Constant `{analysis.MagicNumber}`",
+                Comment = $"Unwrapped literal `{analysis.MagicNumber}` on Line {analysis.MagicNumberLine} hurts readability—inject this via a typed configuration provider or remote feature-flag service so product teams can tune it without a redeploy."
+            });
+        }
+
+        if (analysis.FirstReturnLine > 0)
+        {
+            list.Add(new EnterpriseNitpick
+            {
+                Severity = "PROCESS",
+                Target = $"Line {analysis.FirstReturnLine} · Unwrapped Return",
+                Comment = $"Returning a bare value on Line {analysis.FirstReturnLine} leaves callers without correlation metadata or OpenTelemetry trace context. Wrap responses in a typed DTO envelope."
+            });
+        }
+
+        if (lines.Length < 25 || bloatLevel >= 2)
+        {
+            list.Add(new EnterpriseNitpick
+            {
+                Severity = "PROCESS",
+                Target = $"Readability & Layering ({lines.Length} LoC)",
+                Comment = $"Compressing this logic into {lines.Length} line(s) optimizes for brevity over clarity. Splitting Interfaces, DTO Schemas, and Service Orchestration across {Math.Max(3, bloatLevel * 2)} dedicated files makes responsibilities immediately obvious to new hires."
+            });
+        }
+
+        return list.Take(5).ToList();
+    }
+
+    private static string BuildDynamicTypeScript(SnippetAnalysis analysis, string[] lines, int bloatLevel)
+    {
+        var quarantinedPreview = string.Join("\n", lines.Take(6).Select(l => $"  // [LEGACY INPUT] {l.TrimEnd()}"));
+        if (lines.Length > 6)
+        {
+            quarantinedPreview += $"\n  // ... ({lines.Length - 6} additional low-level line(s) abstracted for readability)";
+        }
+
+        var extraCeremony = bloatLevel >= 2
+            ? $$"""
+
+  private async assertFeatureGovernance(correlationId: string): Promise<void> {
+    const flagKey = 'platform.{{analysis.SnakeSymbol}}.managed_rollout_v{{bloatLevel}}';
+    await this.auditBus.publish('FEATURE_FLAG_EVALUATED', { correlationId, flagKey });
+  }
+"""
+            : string.Empty;
+
+        var tier3Saga = bloatLevel >= 3
+            ? $$"""
+
+export class {{analysis.PascalSymbol}}OrchestratorProviderFactory {
+  public static createManagedInstance<TIn, TOut>(
+    strategy: I{{analysis.PascalSymbol}}ExecutionStrategy<TIn, TOut>,
+    spans: TelemetrySpanFactory,
+    auditBus: ComplianceAuditBus
+  ): Abstract{{analysis.PascalSymbol}}OrchestratorFactory<TIn, TOut> {
+    return new Abstract{{analysis.PascalSymbol}}OrchestratorFactory(strategy, spans, auditBus);
+  }
+}
+"""
+            : string.Empty;
+
+        return $$"""
+// MODERNIZED BY CODICULTURE.DEV (ARCHITECTURE MATURITY TIER {{bloatLevel}})
+// Replaced unabstracted symbol: `{{analysis.PrimarySymbol}}` ({{lines.Length}} LoC · {{analysis.LanguageLabel}})
+{{quarantinedPreview}}
 
 import { Injectable, Inject } from '@codiculture/enterprise-di';
 import { TelemetrySpanFactory, ComplianceAuditBus } from '@codiculture/observability';
 
-export interface IEnterprisePayloadEnvelope<T> {
+export interface I{{analysis.PascalSymbol}}PayloadEnvelope<TPayload> {
   readonly correlationId: string;
   readonly tenantId: string;
-  readonly data: T;
-  readonly architectureBoardApproved: boolean;
+  readonly trackingTicketId: string;
+  readonly payload: TPayload;
+  readonly schemaValidated: boolean;
 }
 
-export interface IExecutionStrategy<TIn, TOut> {
-  executeWithCeremony(envelope: IEnterprisePayloadEnvelope<TIn>): Promise<TOut>;
+export interface I{{analysis.PascalSymbol}}ExecutionStrategy<TIn, TOut> {
+  execute{{analysis.PascalSymbol}}Managed(
+    envelope: I{{analysis.PascalSymbol}}PayloadEnvelope<TIn>
+  ): Promise<TOut>;
 }
 
 @Injectable()
-export class AbstractEnterpriseExecutionOrchestratorFactory<TIn, TOut> {
+export class Abstract{{analysis.PascalSymbol}}OrchestratorFactory<TIn, TOut> {
   constructor(
-    @Inject('EXECUTION_STRATEGY') private readonly strategy: IExecutionStrategy<TIn, TOut>,
-    @Inject('SPAN_FACTORY') private readonly spans: TelemetrySpanFactory,
-    @Inject('AUDIT_BUS') private readonly auditBus: ComplianceAuditBus
+    @Inject('{{analysis.SnakeSymbol.ToUpperInvariant()}}_STRATEGY')
+    private readonly strategy: I{{analysis.PascalSymbol}}ExecutionStrategy<TIn, TOut>,
+    @Inject('TELEMETRY_SPAN_FACTORY')
+    private readonly spans: TelemetrySpanFactory,
+    @Inject('COMPLIANCE_AUDIT_BUS')
+    private readonly auditBus: ComplianceAuditBus
   ) {}
-
-  public async invokeEnterprisePipeline(
-    envelope: IEnterprisePayloadEnvelope<TIn>
-  ): Promise<IEnterprisePayloadEnvelope<TOut>> {
-    const span = this.spans.startSpan('codiculture.enterprise.invoke.v3');
+{{extraCeremony}}
+  public async invoke{{analysis.PascalSymbol}}Pipeline(
+    envelope: I{{analysis.PascalSymbol}}PayloadEnvelope<TIn>
+  ): Promise<I{{analysis.PascalSymbol}}PayloadEnvelope<TOut>> {
+    const span = this.spans.startSpan('codiculture.{{analysis.SnakeSymbol}}.invoke.tier{{bloatLevel}}');
     try {
-      if (!envelope.architectureBoardApproved) {
-        throw new Error('BLOCKED: Missing Architecture Review Board sign-off.');
+      if (!envelope.schemaValidated) {
+        throw new Error('Validation gate failed: unverified DTO envelope for {{analysis.PrimarySymbol}}.');
       }
-      await this.auditBus.publish('PIPELINE_STARTED', { id: envelope.correlationId });
-      const result = await this.strategy.executeWithCeremony(envelope);
-      return {
+      await this.auditBus.publish('{{analysis.SnakeSymbol.ToUpperInvariant()}}_DISPATCHED', {
         correlationId: envelope.correlationId,
-        tenantId: envelope.tenantId,
-        data: result,
-        architectureBoardApproved: true,
+        trackingTicketId: envelope.trackingTicketId,
+      });
+      const data = await this.strategy.execute{{analysis.PascalSymbol}}Managed(envelope);
+      return {
+        ...envelope,
+        payload: data,
+        schemaValidated: true,
       };
     } finally {
       span.end();
     }
   }
-}
+}{{tier3Saga}}
 """;
+    }
 
-    private static string BuildFallbackPython(int bloatLevel) => $$"""
-# AUTO-REFORMED BY CODICULTURE.DEV (ENTERPRISE LEVEL {{bloatLevel}})
-# Original fast/low-level code quarantined per RFC-4091 & Jira Epic ARCH-882
+    private static string BuildDynamicPython(SnippetAnalysis analysis, string[] lines, int bloatLevel)
+    {
+        var quarantinedPreview = string.Join("\n", lines.Take(6).Select(l => $"# [LEGACY INPUT] {l.TrimEnd()}"));
+        if (lines.Length > 6)
+        {
+            quarantinedPreview += $"\n# ... ({lines.Length - 6} additional low-level line(s) abstracted for readability)";
+        }
+
+        var tier3Factory = bloatLevel >= 3
+            ? $$"""
+
+
+class {{analysis.PascalSymbol}}ServiceProviderFactory(Generic[TIn, TOut]):
+    @staticmethod
+    def create_managed_orchestrator(
+        strategy: Abstract{{analysis.PascalSymbol}}StrategyProvider[TIn, TOut],
+    ) -> {{analysis.PascalSymbol}}SagaOrchestratorFactory[TIn, TOut]:
+        return {{analysis.PascalSymbol}}SagaOrchestratorFactory(strategy=strategy)
+"""
+            : string.Empty;
+
+        return $$"""
+# MODERNIZED BY CODICULTURE.DEV (ARCHITECTURE MATURITY TIER {{bloatLevel}})
+# Replaced unabstracted symbol: `{{analysis.PrimarySymbol}}` ({{lines.Length}} LoC · {{analysis.LanguageLabel}})
+{{quarantinedPreview}}
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -389,35 +812,51 @@ import logging
 TIn = TypeVar("TIn")
 TOut = TypeVar("TOut")
 
+
 @dataclass(frozen=True)
-class EnterprisePayloadEnvelopeDTO(Generic[TIn]):
+class {{analysis.PascalSymbol}}EnvelopeDTO(Generic[TIn]):
     correlation_id: str
     tenant_id: str
+    tracking_ticket_id: str
     payload: TIn
-    rfc_approved: bool = True
+    schema_validated: bool = True
 
-class AbstractExecutionStrategyProvider(ABC, Generic[TIn, TOut]):
+
+class Abstract{{analysis.PascalSymbol}}StrategyProvider(ABC, Generic[TIn, TOut]):
     @abstractmethod
-    async def execute_with_synergy(self, dto: EnterprisePayloadEnvelopeDTO[TIn]) -> TOut:
-        raise NotImplementedError("Subclasses must implement enterprise ceremony.")
+    async def execute_{{analysis.SnakeSymbol}}_managed(
+        self, dto: {{analysis.PascalSymbol}}EnvelopeDTO[TIn]
+    ) -> TOut:
+        raise NotImplementedError("Concrete service adapters must implement this contract.")
 
-class EnterpriseExecutionSagaOrchestratorFactory(Generic[TIn, TOut]):
-    def __init__(self, strategy: AbstractExecutionStrategyProvider[TIn, TOut]) -> None:
+
+class {{analysis.PascalSymbol}}SagaOrchestratorFactory(Generic[TIn, TOut]):
+    def __init__(
+        self, strategy: Abstract{{analysis.PascalSymbol}}StrategyProvider[TIn, TOut]
+    ) -> None:
         self._strategy = strategy
-        self._logger = logging.getLogger("codiculture.enterprise.saga")
+        self._logger = logging.getLogger("codiculture.platform.{{analysis.SnakeSymbol}}")
 
-    async def dispatch(
-        self, envelope: EnterprisePayloadEnvelopeDTO[TIn]
-    ) -> EnterprisePayloadEnvelopeDTO[TOut]:
-        if not envelope.rfc_approved:
-            raise PermissionError("PR REJECTED: No linked Jira Epic or RFC sign-off.")
-        self._logger.info("Emitting compliance telemetry for %s", envelope.correlation_id)
-        result = await self._strategy.execute_with_synergy(envelope)
-        return EnterprisePayloadEnvelopeDTO(
+    async def dispatch_{{analysis.SnakeSymbol}}_pipeline(
+        self, envelope: {{analysis.PascalSymbol}}EnvelopeDTO[TIn]
+    ) -> {{analysis.PascalSymbol}}EnvelopeDTO[TOut]:
+        if not envelope.schema_validated:
+            raise ValueError(
+                "Validation gate failed: unverified DTO envelope for {{analysis.PrimarySymbol}}."
+            )
+        self._logger.info(
+            "Emitting tier-{{bloatLevel}} OpenTelemetry trace for %s (ticket=%s)",
+            envelope.correlation_id,
+            envelope.tracking_ticket_id,
+        )
+        result = await self._strategy.execute_{{analysis.SnakeSymbol}}_managed(envelope)
+        return {{analysis.PascalSymbol}}EnvelopeDTO(
             correlation_id=envelope.correlation_id,
             tenant_id=envelope.tenant_id,
+            tracking_ticket_id=envelope.tracking_ticket_id,
             payload=result,
-            rfc_approved=True,
-        )
+            schema_validated=True,
+        ){{tier3Factory}}
 """;
+    }
 }
