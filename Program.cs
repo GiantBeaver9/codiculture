@@ -6,8 +6,8 @@ using Codiculture.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Load optional .env files from content root or base directory (supports SmarterASP.NET .env uploads & local .env)
-LoadDotEnvFiles(builder.Environment.ContentRootPath, AppContext.BaseDirectory);
+// Load optional .env files from content root or base directory (supports SmarterASP.NET .env & double-underscore keys)
+LoadDotEnvFiles(builder.Configuration, builder.Environment.ContentRootPath, AppContext.BaseDirectory);
 
 // Support gitignored local overrides with live reload
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
@@ -53,8 +53,14 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
 
-static string ResolveOrigin(HttpRequest req) =>
-    $"{req.Scheme}://{req.Host}";
+static string ResolveOrigin(HttpRequest req)
+{
+    var proto = req.Headers["X-Forwarded-Proto"].FirstOrDefault();
+    var scheme = !string.IsNullOrWhiteSpace(proto) ? proto.Split(',')[0].Trim() : req.Scheme;
+    var forwardedHost = req.Headers["X-Forwarded-Host"].FirstOrDefault();
+    var host = !string.IsNullOrWhiteSpace(forwardedHost) ? forwardedHost.Split(',')[0].Trim() : req.Host.Value;
+    return $"{scheme}://{host}";
+}
 
 // Clean page routes for Certification & Editorial Blog
 app.MapGet("/certified", (IWebHostEnvironment env) =>
@@ -214,8 +220,10 @@ app.MapPost("/api/posts", (
 
 app.Run();
 
-static void LoadDotEnvFiles(params string[] directories)
+static void LoadDotEnvFiles(IConfigurationBuilder configuration, params string[] directories)
 {
+    var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
     foreach (var dir in directories.Where(d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.OrdinalIgnoreCase))
     {
         var envFile = Path.Combine(dir, ".env");
@@ -227,20 +235,32 @@ static void LoadDotEnvFiles(params string[] directories)
             if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
             if (line.StartsWith("export ", StringComparison.OrdinalIgnoreCase))
             {
-                line = line[7..].Trim();
+                line = line[7..].TrimStart();
             }
 
             var eq = line.IndexOf('=');
             if (eq <= 0) continue;
 
             var key = line[..eq].Trim();
-            var value = line[(eq + 1)..].Trim().Trim('"', '\'');
+            var value = line[(eq + 1)..].Trim();
+            if (value.Length >= 2 &&
+                ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
+            {
+                value = value[1..^1];
+            }
+
             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(value)) continue;
 
+            values[key.Replace("__", ":")] = value;
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key)))
             {
                 Environment.SetEnvironmentVariable(key, value);
             }
         }
+    }
+
+    if (values.Count > 0)
+    {
+        configuration.AddInMemoryCollection(values);
     }
 }
