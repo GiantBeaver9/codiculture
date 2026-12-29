@@ -8,4 +8,8 @@
     <AssemblyName>Codiculture</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Content Include="Content\Posts\**\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

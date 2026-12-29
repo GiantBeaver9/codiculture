@@ -11,6 +11,7 @@ public sealed class EnterpriseReformerService
 {
     private const string DefaultEndpoint = "https://router.huggingface.co/v1/chat/completions";
     private const string DefaultModel = "Qwen/Qwen2.5-Coder-32B-Instruct";
+    private const string FallbackHfModel = "Qwen/Qwen2.5-7B-Instruct";
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -51,36 +52,43 @@ public sealed class EnterpriseReformerService
 
     public string ResolveModel()
     {
-        var envModel = Environment.GetEnvironmentVariable("HF_MODEL");
-        if (!string.IsNullOrWhiteSpace(envModel)) return envModel.Trim();
-
-        var cfgModel = _configuration["HuggingFace:Model"];
-        return string.IsNullOrWhiteSpace(cfgModel) ? DefaultModel : cfgModel.Trim();
+        var raw = Environment.GetEnvironmentVariable("HF_MODEL")
+            ?? _configuration["HF_MODEL"]
+            ?? _configuration["HuggingFace:Model"];
+        var cleaned = CleanConfigValue(raw);
+        return string.IsNullOrWhiteSpace(cleaned) ? DefaultModel : cleaned;
     }
 
     public bool HasToken() => !string.IsNullOrWhiteSpace(ResolveToken());
 
     private string? ResolveToken()
     {
-        var fromEnv = Environment.GetEnvironmentVariable("HF_TOKEN")
-            ?? Environment.GetEnvironmentVariable("HUGGINGFACE_API_TOKEN");
-        if (!string.IsNullOrWhiteSpace(fromEnv))
+        var raw = Environment.GetEnvironmentVariable("HF_TOKEN")
+            ?? Environment.GetEnvironmentVariable("HUGGINGFACE_API_TOKEN")
+            ?? _configuration["HF_TOKEN"]
+            ?? _configuration["HUGGINGFACE_API_TOKEN"]
+            ?? _configuration["HuggingFace:ApiToken"];
+        var cleaned = CleanConfigValue(raw);
+        if (string.IsNullOrWhiteSpace(cleaned) ||
+            string.Equals(cleaned, "hf_replace_with_your_token", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(cleaned, "hf_your_token_here", StringComparison.OrdinalIgnoreCase))
         {
-            return fromEnv.Trim();
+            return null;
         }
-
-        var fromConfig = _configuration["HuggingFace:ApiToken"];
-        return string.IsNullOrWhiteSpace(fromConfig) ? null : fromConfig.Trim();
+        return cleaned;
     }
 
     private string ResolveEndpoint()
     {
-        var fromEnv = Environment.GetEnvironmentVariable("HF_ENDPOINT");
-        if (!string.IsNullOrWhiteSpace(fromEnv)) return fromEnv.Trim();
-
-        var fromConfig = _configuration["HuggingFace:Endpoint"];
-        return string.IsNullOrWhiteSpace(fromConfig) ? DefaultEndpoint : fromConfig.Trim();
+        var raw = Environment.GetEnvironmentVariable("HF_ENDPOINT")
+            ?? _configuration["HF_ENDPOINT"]
+            ?? _configuration["HuggingFace:Endpoint"];
+        var cleaned = CleanConfigValue(raw);
+        return string.IsNullOrWhiteSpace(cleaned) ? DefaultEndpoint : cleaned;
     }
+
+    private static string? CleanConfigValue(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim().Trim('"', '\'').Trim();
 
     public async Task<EnterpriseResponse> EnterpriseAsync(EnterpriseRequest request, CancellationToken ct)
     {
@@ -106,36 +114,38 @@ public sealed class EnterpriseReformerService
         try
         {
             var client = _httpClientFactory.CreateClient("HuggingFace");
-            using var httpReq = new HttpRequestMessage(HttpMethod.Post, ResolveEndpoint());
-            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var endpoint = ResolveEndpoint();
+            var systemPrompt = BuildSystemPrompt(target, bloatLevel);
+            var userPrompt = BuildUserPrompt(lines, target, bloatLevel);
 
-            var payload = new
+            var (httpResp, rawBody, activeModel) = await SendChatCompletionAsync(
+                client, endpoint, token, model, systemPrompt, userPrompt, ct);
+
+            // If the configured model isn't hosted on the user's free HF Inference Provider tier, try a broadly available fallback model once
+            if (!httpResp.IsSuccessStatusCode &&
+                ((int)httpResp.StatusCode is 400 or 404 or 422 or 503) &&
+                !string.Equals(model, FallbackHfModel, StringComparison.OrdinalIgnoreCase))
             {
-                model,
-                temperature = 0.8,
-                max_tokens = 2000,
-                messages = new object[]
+                _logger.LogWarning("Primary HF model {Model} returned {Status}; retrying with {Fallback}.",
+                    model, (int)httpResp.StatusCode, FallbackHfModel);
+                httpResp.Dispose();
+                (httpResp, rawBody, activeModel) = await SendChatCompletionAsync(
+                    client, endpoint, token, FallbackHfModel, systemPrompt, userPrompt, ct);
+            }
+
+            using (httpResp)
+            {
+                if (!httpResp.IsSuccessStatusCode)
                 {
-                    new { role = "system", content = BuildSystemPrompt(target, bloatLevel) },
-                    new { role = "user", content = BuildUserPrompt(lines, target, bloatLevel) }
+                    _logger.LogWarning("Hugging Face API returned {StatusCode}: {Body}", (int)httpResp.StatusCode, rawBody);
+                    return BuildDynamicHeuristicResponse(
+                        code,
+                        lines,
+                        target,
+                        bloatLevel,
+                        locBefore,
+                        $"Hugging Face Inference API returned HTTP {(int)httpResp.StatusCode}. Showing live local code analysis & nitpicks instead.");
                 }
-            };
-
-            httpReq.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-            using var httpResp = await client.SendAsync(httpReq, ct);
-            var rawBody = await httpResp.Content.ReadAsStringAsync(ct);
-
-            if (!httpResp.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Hugging Face API returned {StatusCode}: {Body}", (int)httpResp.StatusCode, rawBody);
-                return BuildDynamicHeuristicResponse(
-                    code,
-                    lines,
-                    target,
-                    bloatLevel,
-                    locBefore,
-                    $"Hugging Face Inference API returned HTTP {(int)httpResp.StatusCode}. Showing live local code analysis & nitpicks instead.");
             }
 
             using var doc = JsonDocument.Parse(rawBody);
@@ -159,7 +169,7 @@ public sealed class EnterpriseReformerService
             }
 
             parsed.PoweredBy = "huggingface";
-            parsed.Model = model;
+            parsed.Model = activeModel;
             parsed.TargetLanguage = target;
             parsed.Metrics ??= new EnterpriseMetrics();
             parsed.Metrics.LocBefore = locBefore.ToString(CultureInfo.InvariantCulture);
@@ -182,6 +192,36 @@ public sealed class EnterpriseReformerService
                 locBefore,
                 "Could not reach Hugging Face Inference API. Showing live local code analysis & nitpicks.");
         }
+    }
+
+    private static async Task<(HttpResponseMessage Response, string RawBody, string Model)> SendChatCompletionAsync(
+        HttpClient client,
+        string endpoint,
+        string token,
+        string model,
+        string systemPrompt,
+        string userPrompt,
+        CancellationToken ct)
+    {
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var payload = new
+        {
+            model,
+            temperature = 0.8,
+            max_tokens = 2000,
+            messages = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userPrompt }
+            }
+        };
+
+        httpReq.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        var resp = await client.SendAsync(httpReq, ct);
+        var body = await resp.Content.ReadAsStringAsync(ct);
+        return (resp, body, model);
     }
 
     private static void NormalizeNitpicks(EnterpriseResponse response, string[] lines, string target, int bloatLevel)

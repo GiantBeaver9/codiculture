@@ -2,6 +2,7 @@ bin/
 obj/
 publish/
 logs/
+App_Data/
 .env
 appsettings.Production.json
 appsettings.Local.json

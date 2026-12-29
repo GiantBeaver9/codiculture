@@ -559,52 +559,53 @@
   }, { capture: true });
 
   /* ========================================================================
-     5. Native Modal Dialog for Compliance Certification
+     5. Homepage Editorial Blog Teaser
      ======================================================================== */
-  const certDialog = document.getElementById('cert-dialog');
-  [document.getElementById('open-cert-btn'), document.getElementById('open-cert-btn-footer')].forEach((btn) => {
-    if (btn) btn.addEventListener('click', () => certDialog.showModal());
-  });
+  const homePostsGrid = document.getElementById('home-posts-grid');
+  if (homePostsGrid) {
+    fetch('/api/posts')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((posts) => {
+        const topThree = Array.isArray(posts) ? posts.slice(0, 3) : [];
+        const cards = topThree.map((post) => {
+          const article = document.createElement('article');
+          article.className = 'dossier-card';
 
-  document.getElementById('cert-cancel-btn').addEventListener('click', () => certDialog.close('cancel'));
-  certDialog.addEventListener('close', () => { certDialog.returnValue = ''; });
+          const top = document.createElement('div');
+          top.className = 'dossier-top';
 
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    const outside = (e, dialog) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    let pressedOutside = false;
-    certDialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, certDialog); });
-    certDialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, certDialog)) certDialog.close(); });
+          const dateEl = document.createElement('span');
+          dateEl.className = 'case-id';
+          dateEl.textContent = `${post.date} · ${post.readTime}`;
+
+          const catEl = document.createElement('span');
+          catEl.className = 'stamp stamp-neutral';
+          catEl.textContent = post.category;
+          top.append(dateEl, catEl);
+
+          const h3 = document.createElement('h3');
+          const link = document.createElement('a');
+          link.href = `/blog/${encodeURIComponent(post.slug)}`;
+          link.className = 'home-post-link';
+          link.textContent = post.title;
+          h3.appendChild(link);
+
+          const summary = document.createElement('p');
+          summary.className = 'rebuttal';
+          summary.textContent = post.summary;
+
+          const footer = document.createElement('div');
+          footer.className = 'verdict';
+          const author = document.createElement('span');
+          author.className = 'case-id';
+          author.textContent = `${post.author} · ${post.role}`;
+          footer.appendChild(author);
+
+          article.append(top, h3, summary, footer);
+          return article;
+        });
+        homePostsGrid.replaceChildren(...cards);
+      })
+      .catch(() => {});
   }
-
-  const certForm = document.getElementById('cert-form');
-  const certResult = document.getElementById('cert-result');
-  const certNameInput = document.getElementById('cert-name');
-
-  certForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    document.getElementById('cert-recipient-name').textContent = certNameInput.value.trim() || 'Anonymous Thought Leader';
-    document.getElementById('cert-serial').textContent = `SERIAL: CC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    certForm.hidden = true;
-    certResult.hidden = false;
-    document.getElementById('cert-copy-status').textContent = '';
-  });
-
-  document.getElementById('reset-cert-btn').addEventListener('click', () => {
-    certResult.hidden = true;
-    certForm.hidden = false;
-    certNameInput.focus();
-  });
-
-  document.getElementById('copy-cert-btn').addEventListener('click', async () => {
-    const brag = `Proud to share that I've earned my Enterprise Architecture & Developer Velocity Accreditation from codiculture.dev!\n\nModern software engineering isn't about showing off with assembly, manual memory tricks, or zero-dependency functions—it's about readable abstractions, mature libraries, clean TypeScript & Python, and shipping fast as a team. #SoftwareArchitecture #DeveloperVelocity #CleanCode #EngineeringLeadership`;
-    try {
-      await navigator.clipboard.writeText(brag);
-      document.getElementById('cert-copy-status').textContent = 'LinkedIn announcement copied to clipboard!';
-    } catch {
-      document.getElementById('cert-copy-status').textContent = 'Credential issued and ready to share.';
-    }
-  });
 })();

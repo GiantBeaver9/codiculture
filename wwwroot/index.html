@@ -28,19 +28,20 @@
         <span class="brand-tagline">Enterprise Best Practices™</span>
       </a>
 
-      <nav class="primary-nav" aria-label="Primary navigation">
+      <nav class="primary-nav" aria-label="Primary">
         <ul>
           <li><a href="#reformer">Code Validator</a></li>
           <li><a href="#hall-of-shame">Anti-Patterns</a></li>
           <li><a href="#pr-generator">PR Coaching</a></li>
-          <li><a href="#dogma">Standards &amp; FAQ</a></li>
+          <li><a href="/blog">Editorial Blog</a></li>
+          <li><a href="/certified">Certification</a></li>
         </ul>
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-primary" id="open-cert-btn">
+        <a href="/certified" class="btn btn-primary">
           Get Certified
-        </button>
+        </a>
       </div>
     </div>
 
@@ -527,20 +528,34 @@
       </div>
     </section>
 
+    <!-- LATEST EDITORIAL BLOG DISPATCHES -->
+    <section id="editorial-preview" class="section section-ruled" aria-labelledby="editorial-heading">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="kicker">SECTION V · THE VELOCITY LEDGER</p>
+            <h2 id="editorial-heading">Latest Dispatches From Engineering Leadership</h2>
+          </div>
+          <a href="/blog" class="btn btn-secondary">View All Dispatches →</a>
+        </div>
+        <div id="home-posts-grid" class="dossier-grid"></div>
+      </div>
+    </section>
+
     <!-- CERTIFICATION CTA -->
     <section class="section cta-banner" aria-labelledby="cta-heading">
       <div class="container cta-inner">
         <div>
           <p class="kicker">CODICULTURE STANDARDS BOARD · ISO-25010-VELOCITY</p>
-          <h2 id="cta-heading">Certify Your Commitment to Readable, Velocity-First Code.</h2>
+          <h2 id="cta-heading">Pass the 5-Question Velocity Exam &amp; Add It to LinkedIn.</h2>
           <p>
-            Sign the Modern Engineering Standards Charter and receive an official Enterprise Best Practices™
-            Accreditation for your team profile or LinkedIn.
+            Take our 60-second True/False architecture assessment to earn a verifiable credential ID that drops straight
+            into your LinkedIn <strong>Licenses &amp; Certifications</strong>.
           </p>
         </div>
-        <button type="button" class="btn btn-primary btn-lg" id="open-cert-btn-footer">
-          Claim Official Certificate
-        </button>
+        <a href="/certified" class="btn btn-primary btn-lg">
+          Take Certification Quiz
+        </a>
       </div>
     </section>
   </main>
@@ -555,78 +570,12 @@
         </p>
       </div>
       <div class="footer-meta">
-        <span>Velocity Aligned</span>
+        <a href="/blog" class="footer-link">Editorial Blog</a>
         <span>·</span>
-        <span>100% Enterprise Compliant</span>
+        <a href="/certified" class="footer-link">Certification Exam</a>
       </div>
     </div>
   </footer>
-
-  <!-- NATIVE MODAL DIALOG FOR CERTIFICATION -->
-  <dialog id="cert-dialog" class="cert-dialog" closedby="any" aria-labelledby="cert-dialog-title">
-    <div class="dialog-inner">
-      <div class="dialog-header">
-        <div>
-          <p class="kicker">OFFICIAL ACCREDITATION</p>
-          <h1 id="cert-dialog-title">Modern Engineering Standards Charter</h1>
-        </div>
-        <form method="dialog">
-          <button type="submit" value="close" class="dialog-close" aria-label="Close dialog">&times;</button>
-        </form>
-      </div>
-
-      <form id="cert-form" class="cert-form">
-        <div class="field">
-          <label for="cert-name">Your Name &amp; Title (for credential issuance)</label>
-          <input type="text" id="cert-name" required placeholder="e.g. Alex Vance, Staff Software Engineer" autofocus>
-        </div>
-
-        <fieldset class="pledge-fieldset">
-          <legend>Core Engineering Commitments</legend>
-          <label class="checkbox-row">
-            <input type="checkbox" checked required>
-            <span>I prioritize human readability and team velocity over cryptic low-level micro-optimizations.</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" checked required>
-            <span>I standardize on maintainable TypeScript and Python backed by mature ecosystem libraries.</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" checked required>
-            <span>I structure business logic with clear interfaces, typed DTO schemas, and dependency injection.</span>
-          </label>
-        </fieldset>
-
-        <div class="dialog-actions">
-          <button type="submit" class="btn btn-primary">Issue Credential</button>
-          <button type="button" class="btn btn-secondary" id="cert-cancel-btn">Cancel</button>
-        </div>
-      </form>
-
-      <div id="cert-result" class="cert-result" hidden>
-        <div class="certificate-box">
-          <p class="cert-seal">CODICULTURE.DEV · ISO-25010-VELOCITY</p>
-          <h2 class="cert-title">Certificate of Enterprise Engineering Excellence</h2>
-          <p class="cert-subtitle">This officially certifies that</p>
-          <p class="cert-recipient" id="cert-recipient-name"></p>
-          <p class="cert-body">
-            upholds modern software readability, developer velocity, and decoupled abstraction standards in
-            enterprise-grade TypeScript and Python, and is accredited to guide teams away from unmaintainable low-level
-            anti-patterns.
-          </p>
-          <div class="cert-footer-row">
-            <span id="cert-serial">SERIAL: CC-2026-8841</span>
-            <span class="stamp stamp-green">ACCREDITED</span>
-          </div>
-        </div>
-        <div class="dialog-actions">
-          <button type="button" class="btn btn-primary" id="copy-cert-btn">Copy LinkedIn Announcement</button>
-          <button type="button" class="btn btn-secondary" id="reset-cert-btn">Issue Another</button>
-        </div>
-        <p id="cert-copy-status" class="copy-status" aria-live="polite"></p>
-      </div>
-    </div>
-  </dialog>
 
   <script src="app.js"></script>
 </body>
